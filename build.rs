@@ -4,7 +4,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+#[path = "src/tray/icon.rs"]
+mod icon;
+
 fn main() -> Result<(), Box<dyn Error>> {
+    println!("cargo:rerun-if-changed=src/tray/icon.rs");
     slint_build::compile("ui/app.slint")?;
 
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
@@ -20,7 +24,7 @@ fn embed_windows_icon() -> Result<(), Box<dyn Error>> {
     let rc_path = out_dir.join("murup.rc");
     let res_path = out_dir.join("murup.res");
 
-    let ico_bytes = build_multi_size_ico(&[16, 32, 48]);
+    let ico_bytes = build_multi_size_ico(&[16, 32, 48, 256]);
     fs::write(&ico_path, ico_bytes)?;
     fs::write(&rc_path, "1 ICON \"murup.ico\"\r\n")?;
 
@@ -148,43 +152,20 @@ fn encode_bmp_icon_image(size: usize) -> Vec<u8> {
     buf.extend_from_slice(&0u32.to_le_bytes());
     buf.extend_from_slice(&0u32.to_le_bytes());
 
-    // Bottom-up BGRA XOR mask using Murup's flame-badge icon algorithm
+    // Bottom-up BGRA XOR mask using Murup's shared solid curved flame icon
+    let rgba = icon::render_badge_rgba(size);
     for y in (0..size).rev() {
+        let row_start = y * size * 4;
         for x in 0..size {
-            let (r, g, b, a) = flame_badge_pixel(x, y, size);
-            buf.push(b);
-            buf.push(g);
-            buf.push(r);
-            buf.push(a);
+            let idx = row_start + x * 4;
+            buf.push(rgba[idx + 2]);
+            buf.push(rgba[idx + 1]);
+            buf.push(rgba[idx]);
+            buf.push(rgba[idx + 3]);
         }
     }
 
     // AND mask (zeroed; 32-bit alpha channel controls transparency)
     buf.resize(buf.len() + and_bytes, 0);
     buf
-}
-
-fn flame_badge_pixel(x: usize, y: usize, size: usize) -> (u8, u8, u8, u8) {
-    let nx = (x as f32 + 0.5) / size as f32 * 2.0 - 1.0;
-    let ny = (y as f32 + 0.5) / size as f32 * 2.0 - 1.0;
-
-    let r_badge = (nx.abs().powf(3.2) + ny.abs().powf(3.2)).powf(1.0 / 3.2);
-    if r_badge > 0.94 {
-        return (0, 0, 0, 0);
-    }
-
-    let fy = ny + 0.08;
-    let taper = ((0.65 - fy) / 1.3).clamp(0.12, 1.0);
-    let flame_d = (nx / (0.48 * taper)).powi(2) + ((fy - 0.12) / 0.58).powi(2);
-    let core_d = (nx / (0.24 * taper)).powi(2) + ((fy - 0.24) / 0.34).powi(2);
-
-    if core_d < 0.75 {
-        (255, 232, 145, 255)
-    } else if flame_d < 0.95 {
-        let t = ((0.55 - ny) * 0.6).clamp(0.0, 1.0);
-        (255, (105.0 + 75.0 * t) as u8, (22.0 + 28.0 * t) as u8, 255)
-    } else {
-        let edge_alpha = ((0.94 - r_badge) * 14.0).clamp(0.0, 1.0);
-        (30, 22, 18, (242.0 * edge_alpha) as u8)
-    }
 }

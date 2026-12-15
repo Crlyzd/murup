@@ -1,4 +1,5 @@
 pub mod countdown;
+pub mod icon;
 
 pub use countdown::CountdownTimer;
 
@@ -110,46 +111,10 @@ impl TrayManager {
     }
 }
 
-/// Generates a crisp 32x32 flame-orange badge RGBA icon programmatically.
+/// Generates a crisp 32x32 flame-orange badge RGBA icon using the shared titlebar icon rasterizer.
 fn create_flame_icon() -> Result<Icon> {
     const SIZE: usize = 32;
-    let mut rgba = vec![0u8; SIZE * SIZE * 4];
-
-    for y in 0..SIZE {
-        for x in 0..SIZE {
-            let nx = (x as f32 + 0.5) / SIZE as f32 * 2.0 - 1.0;
-            let ny = (y as f32 + 0.5) / SIZE as f32 * 2.0 - 1.0;
-            let idx = (y * SIZE + x) * 4;
-
-            // Outer rounded dark-amber badge
-            let r_badge = (nx.abs().powf(3.2) + ny.abs().powf(3.2)).powf(1.0 / 3.2);
-            if r_badge > 0.94 {
-                continue;
-            }
-
-            // Inner flame teardrop silhouette
-            let fy = ny + 0.08;
-            let taper = ((0.65 - fy) / 1.3).clamp(0.12, 1.0);
-            let flame_d = (nx / (0.48 * taper)).powi(2) + ((fy - 0.12) / 0.58).powi(2);
-            let core_d = (nx / (0.24 * taper)).powi(2) + ((fy - 0.24) / 0.34).powi(2);
-
-            let (r, g, b, a) = if core_d < 0.75 {
-                (255, 232, 145, 255)
-            } else if flame_d < 0.95 {
-                let t = ((0.55 - ny) * 0.6).clamp(0.0, 1.0);
-                (255, (105.0 + 75.0 * t) as u8, (22.0 + 28.0 * t) as u8, 255)
-            } else {
-                let edge_alpha = ((0.94 - r_badge) * 14.0).clamp(0.0, 1.0);
-                (30, 22, 18, (242.0 * edge_alpha) as u8)
-            };
-
-            rgba[idx] = r;
-            rgba[idx + 1] = g;
-            rgba[idx + 2] = b;
-            rgba[idx + 3] = a;
-        }
-    }
-
+    let rgba = icon::render_badge_rgba(SIZE);
     Icon::from_rgba(rgba, SIZE as u32, SIZE as u32)
         .map_err(|e| MurupError::Tray(format!("failed constructing tray RGBA icon: {e}")))
 }
