@@ -26,7 +26,7 @@ const ACTIVE_POLL_INTERVAL: Duration = Duration::from_secs(3);
 const IDLE_POLL_INTERVAL: Duration = Duration::from_secs(10);
 
 /// Immutable UI-facing state emitted by the background tethering worker.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TetheringSnapshot {
     pub active: bool,
     pub adapters: Vec<SourceAdapter>,
@@ -109,12 +109,13 @@ fn run_worker(
         medium: initial_medium,
         ..TetheringSnapshot::default()
     };
+    let mut last_emitted: Option<TetheringSnapshot> = None;
 
     let _com = match ComGuard::new() {
         Ok(guard) => guard,
         Err(err) => {
             snapshot.last_error = Some(err.to_string());
-            on_snapshot(snapshot);
+            emit_if_changed(&mut last_emitted, &snapshot, &on_snapshot);
             return;
         }
     };
@@ -125,24 +126,31 @@ fn run_worker(
         record_if_err(&mut snapshot, res);
         refresh_snapshot(&mut snapshot);
     }
-    on_snapshot(snapshot.clone());
+    emit_if_changed(&mut last_emitted, &snapshot, &on_snapshot);
 
     loop {
         let wait = if snapshot.active { ACTIVE_POLL_INTERVAL } else { IDLE_POLL_INTERVAL };
-        match rx.recv_timeout(wait) {
-            Ok(cmd) => {
-                if !handle_command(cmd, &mut snapshot) {
-                    break;
-                }
-                refresh_snapshot(&mut snapshot);
-                on_snapshot(snapshot.clone());
-            }
-            Err(RecvTimeoutError::Timeout) => {
-                refresh_snapshot(&mut snapshot);
-                on_snapshot(snapshot.clone());
-            }
-            Err(RecvTimeoutError::Disconnected) => break,
+        let keep_running = match rx.recv_timeout(wait) {
+            Ok(cmd) => handle_command(cmd, &mut snapshot),
+            Err(RecvTimeoutError::Timeout) => true,
+            Err(RecvTimeoutError::Disconnected) => false,
+        };
+        if !keep_running {
+            break;
         }
+        refresh_snapshot(&mut snapshot);
+        emit_if_changed(&mut last_emitted, &snapshot, &on_snapshot);
+    }
+}
+
+fn emit_if_changed(
+    last_emitted: &mut Option<TetheringSnapshot>,
+    snapshot: &TetheringSnapshot,
+    on_snapshot: &Arc<dyn Fn(TetheringSnapshot) + Send + Sync>,
+) {
+    if last_emitted.as_ref() != Some(snapshot) {
+        on_snapshot(snapshot.clone());
+        *last_emitted = Some(snapshot.clone());
     }
 }
 
@@ -151,10 +159,7 @@ fn handle_command(cmd: TetheringCommand, snapshot: &mut TetheringSnapshot) -> bo
     match cmd {
         TetheringCommand::Shutdown => return false,
         TetheringCommand::Refresh => {}
-        TetheringCommand::Start => {
-            let res = start_for_selected(snapshot);
-            record_if_err(snapshot, res);
-        }
+        TetheringCommand::Start => record_if_err(snapshot, start_for_selected(snapshot)),
         TetheringCommand::Stop => {
             let res = find_profile_by_name(snapshot.selected_adapter.as_deref())
                 .and_then(|profile| stop_hotspot(&profile));
