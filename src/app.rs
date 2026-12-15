@@ -15,12 +15,12 @@ pub struct AppState {
 pub fn open_flyout(st: &mut AppState) {
     let dark = st.cfg.theme == ThemeMode::Dark;
     let backdrop = st.cfg.backdrop;
-    if let Err(err) = st.ui.show_flyout(backdrop, dark) {
+    let ui_snap = build_ui_snapshot(st);
+    if let Err(err) = st.ui.show_flyout(backdrop, dark, Some(&ui_snap)) {
         eprintln!("[murup] show_flyout failed: {err}");
     }
     st.countdown.pause();
     let _ = st.tethering.send(TetheringCommand::Refresh);
-    sync_ui_snapshot(st);
     update_tray_tooltip(st);
 }
 
@@ -146,14 +146,31 @@ pub fn update_tray_tooltip(st: &AppState) {
     let _ = st.tray.set_tooltip(&tip);
 }
 
+pub fn update_ui_countdown(st: &mut AppState) {
+    if !st.ui.is_visible() {
+        return;
+    }
+    st.ui.update_countdown(&st.countdown.format_mm_ss());
+}
+
 pub fn sync_ui_snapshot(st: &mut AppState) {
+    if !st.ui.is_visible() {
+        return;
+    }
+    let ui_snap = build_ui_snapshot(st);
+    if let Err(err) = st.ui.apply_snapshot(&ui_snap) {
+        eprintln!("[murup] apply_snapshot failed: {err}");
+    }
+}
+
+fn build_ui_snapshot(st: &AppState) -> UiSnapshot {
     let snap = &st.latest_snap;
     let selected_adapter_index = snap
         .selected_adapter
         .as_ref()
         .and_then(|sel| snap.adapters.iter().position(|a| &a.name == sel))
         .unwrap_or(0) as i32;
-    let ui_snap = UiSnapshot {
+    UiSnapshot {
         hotspot_active: snap.active,
         status_countdown: st.countdown.format_mm_ss(),
         ssid: snap.identity.ssid.clone(),
@@ -174,8 +191,5 @@ pub fn sync_ui_snapshot(st: &mut AppState) {
         backdrop: st.cfg.backdrop,
         theme: st.cfg.theme,
         language: st.cfg.language,
-    };
-    if let Err(err) = st.ui.apply_snapshot(&ui_snap) {
-        eprintln!("[murup] apply_snapshot failed: {err}");
     }
 }

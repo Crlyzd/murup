@@ -1,0 +1,89 @@
+use std::rc::Rc;
+
+use slint::{Global, ModelRc, SharedString, VecModel};
+
+use crate::config::{BackdropMode, ThemeMode};
+use crate::error::Result;
+use crate::ui::qr;
+use crate::ui::UiSnapshot;
+use crate::{ClientRow, MainWindow, MurupTheme};
+
+/// Updates only the status countdown string on an active Slint window.
+pub fn apply_countdown_to_window(window: &MainWindow, countdown: &str) {
+    window.set_status_countdown(countdown.into());
+}
+
+/// Applies theme polarity and backdrop material flags to the `MurupTheme` Slint global.
+pub fn sync_theme_to_window(window: &MainWindow, backdrop: BackdropMode, dark: bool) {
+    let theme = MurupTheme::get(window);
+    theme.set_is_dark(dark);
+    theme.set_is_acrylic(backdrop == BackdropMode::Acrylic);
+}
+
+/// Diff-applies `UiSnapshot` properties and regenerates the Wi-Fi QR image when credentials change.
+pub fn apply_snapshot_to_window(
+    window: &MainWindow,
+    snap: &UiSnapshot,
+    last_snapshot: &mut Option<UiSnapshot>,
+    last_qr_creds: &mut Option<(String, String)>,
+) -> Result<()> {
+    if last_snapshot.as_ref() == Some(snap) {
+        return Ok(());
+    }
+    let prev = last_snapshot.as_ref();
+    macro_rules! set_if_changed {
+        ($field:ident, $setter:ident, $val:expr) => {
+            if prev.is_none_or(|p| p.$field != snap.$field) {
+                window.$setter($val);
+            }
+        };
+    }
+
+    set_if_changed!(hotspot_active, set_hotspot_active, snap.hotspot_active);
+    set_if_changed!(status_countdown, set_status_countdown, snap.status_countdown.clone().into());
+    set_if_changed!(ssid, set_ssid, snap.ssid.clone().into());
+    set_if_changed!(password, set_password, snap.password.clone().into());
+    set_if_changed!(band_index, set_band_index, snap.band_index);
+    set_if_changed!(max_clients, set_max_clients, snap.max_clients);
+
+    if prev.is_none_or(|p| p.clients != snap.clients) {
+        let rows: Vec<ClientRow> = snap
+            .clients
+            .iter()
+            .map(|c| ClientRow {
+                hostname: c.hostname.clone().into(),
+                ip: c.ip.clone().into(),
+                mac: c.mac.clone().into(),
+            })
+            .collect();
+        window.set_clients(ModelRc::new(Rc::new(VecModel::from(rows))));
+    }
+
+    if prev.is_none_or(|p| p.adapters != snap.adapters) {
+        let adapters: Vec<SharedString> = snap.adapters.iter().cloned().map(Into::into).collect();
+        window.set_adapters(ModelRc::new(Rc::new(VecModel::from(adapters))));
+    }
+    set_if_changed!(selected_adapter_index, set_adapter_index, snap.selected_adapter_index);
+    set_if_changed!(medium_index, set_medium_index, snap.medium_index);
+    set_if_changed!(powersave_override, set_powersave_override, snap.powersave_override);
+    set_if_changed!(auto_start, set_auto_start, snap.auto_start);
+    set_if_changed!(timeout_index, set_timeout_index, snap.timeout_index);
+    if prev.is_none_or(|p| p.backdrop != snap.backdrop) {
+        window.set_backdrop_index(if snap.backdrop == BackdropMode::MicaAlt { 1 } else { 0 });
+    }
+    set_if_changed!(language, set_language_index, snap.language.to_index() as i32);
+    if prev.is_none_or(|p| p.backdrop != snap.backdrop || p.theme != snap.theme) {
+        sync_theme_to_window(window, snap.backdrop, snap.theme == ThemeMode::Dark);
+    }
+
+    let creds = (snap.ssid.clone(), snap.password.clone());
+    if last_qr_creds.as_ref() != Some(&creds) {
+        let payload = qr::build_wifi_payload(&snap.ssid, &snap.password);
+        let qr_img = qr::render_wifi_qr_image(&payload)?;
+        window.set_qr_image(qr_img);
+        *last_qr_creds = Some(creds);
+    }
+
+    *last_snapshot = Some(snap.clone());
+    Ok(())
+}

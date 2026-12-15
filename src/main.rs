@@ -21,7 +21,7 @@ use slint::{Timer, TimerMode};
 
 use app::{
     handle_tray_action, handle_ui_action, open_flyout, sync_ui_snapshot, update_tray_tooltip,
-    AppState,
+    update_ui_countdown, AppState,
 };
 use config::AppConfig;
 use error::Result;
@@ -50,7 +50,7 @@ fn main() -> Result<()> {
         &format!("Murup • {}", countdown.format_mm_ss()),
     )?;
 
-    let ui = UiController::new()?;
+    let mut ui = UiController::new()?;
     ui.apply_strings(cfg.language);
 
     let (snap_tx, snap_rx) = mpsc::channel::<TetheringSnapshot>();
@@ -81,7 +81,7 @@ fn main() -> Result<()> {
 
     let state_ui = Rc::clone(&state);
     let action_tx_ui = action_tx.clone();
-    state.borrow().ui.wire_callbacks(move |action| {
+    state.borrow_mut().ui.wire_callbacks(move |action| {
         if let Ok(mut st) = state_ui.try_borrow_mut() {
             handle_ui_action(&mut st, action);
         } else {
@@ -100,10 +100,12 @@ fn main() -> Result<()> {
     let state_poll = Rc::clone(&state);
     poll_timer.start(TimerMode::Repeated, Duration::from_millis(150), move || {
         let mut st = state_poll.borrow_mut();
-        let backdrop = st.cfg.backdrop;
-        let dark = st.cfg.theme == config::ThemeMode::Dark;
-        if let Err(err) = st.ui.ensure_window_configured(backdrop, dark) {
-            eprintln!("[murup] ensure_window_configured failed: {err}");
+        if st.ui.is_visible() {
+            let backdrop = st.cfg.backdrop;
+            let dark = st.cfg.theme == config::ThemeMode::Dark;
+            if let Err(err) = st.ui.ensure_window_configured(backdrop, dark) {
+                eprintln!("[murup] ensure_window_configured failed: {err}");
+            }
         }
         while let Ok(snap) = snap_rx.try_recv() {
             st.latest_snap = snap;
@@ -130,7 +132,7 @@ fn main() -> Result<()> {
             let _ = slint::quit_event_loop();
         } else {
             update_tray_tooltip(&st);
-            sync_ui_snapshot(&mut st);
+            update_ui_countdown(&mut st);
         }
     });
 
