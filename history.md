@@ -269,4 +269,20 @@
 - **Global Agent Repository Map (`C:\Users\kalek\.gemini\config\AGENTS.md`)**:
   - Added global `AGENTS.md` documenting that all user repositories reside under `D:\` (listing `D:\murup`, `D:\Bukaake\Bukaake`, `D:\Cathet`, `D:\ALitken`, `D:\Flying Lyrics`, etc.).
 
+## Session 22 — 2026-12-16: ARM64 Cross-Compile `rc.exe` Host-Arch Fix, Numeric SDK Sort & Conditional MSVC Hint + QA Audit
+- **Root Cause Diagnosed**:
+  - `build.rs` previously selected Windows Kits `rc.exe` using `CARGO_CFG_TARGET_ARCH` (`"aarch64"` -> `"arm64"`), causing an x64 Windows host cross-compiling for ARM64 to execute `arm64\rc.exe` and fail with Win32 `Os { code: 216 }`.
+  - `build.ps1` printed `[HINT] ARM64 cross-compile requires Visual Studio 'MSVC v143 - VS 2022 C++ ARM64 build tools'.` unconditionally on any `aarch64-pc-windows-msvc` build failure even when MSVC ARM64 libraries were already installed.
+- **Fixes Applied ([build.rs](build.rs), [build.ps1](build.ps1))**:
+  - **[build.rs](build.rs)** (`219` lines): Switched `rc.exe` selection in `embed_windows_icon` / `find_rc_exe` from target arch to host architecture via `std::env::consts::ARCH` (`host_arches` slice + `is_host_arch_path` filtering on `WindowsSdkVerBinPath` and `PATH` entries), and added `parse_sdk_version` + `std::cmp::Reverse` 4-part numeric Windows SDK version sorting in `find_rc_in_kits_bin`.
+  - **[build.ps1](build.ps1)** (`341` lines): Added `Test-Arm64MsvcTools` (probing `$env:VCToolsInstallDir\lib\arm64`, `%ProgramFiles%` / `%ProgramFiles(x86)%` VS `VC\Tools\MSVC\*\lib\arm64`, and `vswhere.exe -all -products * -property installationPath`) and gated the `Invoke-CompileTarget` ARM64 hint on `-not (Test-Arm64MsvcTools)`.
+- **QA & Governance Audit Results**:
+  - **Line-ceiling audit**: All **37** `.rs` and `.slint` files (`build.rs` + `src/` + `ui/`) satisfy `<= 250` lines (`0` violations; `build.rs`: `219`, max: `src/app.rs`: `248`).
+  - **Code safety & PowerShell AST audit**: **0** `.unwrap()` / `.expect()` calls across all `.rs` files (`build.rs` + `src/`); all **28** `unsafe` blocks (plus `1` `unsafe extern "system" fn` and `2` `unsafe extern "system" fn` type aliases, all in `src/`) retain explicit `// SAFETY:` comments (`0` `unsafe` blocks in `build.rs`); `build.ps1` passed PowerShell 5.1 `Parser::ParseFile` with `0` errors (`3049` tokens).
+  - **`git status` hygiene**: Only `build.rs`, `build.ps1`, and `history.md` modified; zero temporary planning files in `d:\murup`.
+- **Observed Verification Results**:
+  - `.\build.ps1 -Check -NoPause`: Exited `0` (**19 passed, 0 failed** in `cargo test`, `cargo clippy --all-targets -- -D warnings` clean, `[Check 3/3]` `<= 250`-line and zero-`unwrap`/`expect` audit passed).
+  - `.\build.ps1 -BuildArm64 -NoPause`: Exited `0` (`D:\murup\release\murup-v0.1.0-arm64.exe`, `6.98 MB`, `SHA256: 59cfe9275581d6bddba648aacfc80ef1e3a27b2019f16af51250fcd6e9b86466`; checksums saved to `D:\murup\release\SHA256SUMS.txt`).
+
+
 
