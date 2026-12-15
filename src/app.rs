@@ -3,13 +3,66 @@ use crate::tethering::{NetworkIdentity, TetheringCommand, TetheringService, Teth
 use crate::tray::{CountdownTimer, TrayAction, TrayManager};
 use crate::ui::{UiAction, UiClientRow, UiController, UiSnapshot};
 
+/// Coordinates in-flight hotspot toggle requests with monotonic sequence acks.
+#[derive(Debug, Default)]
+pub struct ToggleGate {
+    next_seq: u64,
+    pending_seq: Option<u64>,
+}
+
+impl ToggleGate {
+    pub fn is_busy(&self) -> bool {
+        self.pending_seq.is_some()
+    }
+
+    pub fn begin(&mut self) -> Option<u64> {
+        if self.pending_seq.is_some() {
+            return None;
+        }
+        self.next_seq += 1;
+        let seq = self.next_seq;
+        self.pending_seq = Some(seq);
+        Some(seq)
+    }
+
+    pub fn ack(&mut self, ack_seq: u64) -> bool {
+        if self.pending_seq.is_some_and(|p| ack_seq >= p) {
+            self.pending_seq = None;
+            true
+        } else {
+            false
+        }
+    }
+}
+
 pub struct AppState {
     pub cfg: AppConfig,
     pub latest_snap: TetheringSnapshot,
+    pub toggle_gate: ToggleGate,
     pub countdown: CountdownTimer,
     pub tray: TrayManager,
     pub ui: UiController,
     pub tethering: TetheringService,
+}
+
+fn request_hotspot_toggle(st: &mut AppState, on: bool) {
+    let Some(seq) = st.toggle_gate.begin() else {
+        return;
+    };
+    if let Err(err) = st.tethering.send(TetheringCommand::SetHotspot { active: on, seq }) {
+        eprintln!("[murup] toggle dispatch failed: {err}");
+        st.toggle_gate.ack(seq);
+        return;
+    }
+    sync_ui_snapshot(st);
+}
+
+fn apply_appearance(st: &mut AppState) {
+    if let Err(err) = st.ui.refresh_appearance(st.cfg.backdrop, st.cfg.theme == ThemeMode::Dark) {
+        eprintln!("[murup] refresh_appearance failed: {err}");
+    }
+    sync_ui_snapshot(st);
+    let _ = st.cfg.save();
 }
 
 pub fn open_flyout(st: &mut AppState) {
@@ -43,14 +96,7 @@ pub fn handle_tray_action(st: &mut AppState, action: TrayAction) {
                 open_flyout(st);
             }
         }
-        TrayAction::ToggleHotspot => {
-            let cmd = if st.latest_snap.active {
-                TetheringCommand::Stop
-            } else {
-                TetheringCommand::Start
-            };
-            let _ = st.tethering.send(cmd);
-        }
+        TrayAction::ToggleHotspot => request_hotspot_toggle(st, !st.latest_snap.active),
         TrayAction::Exit => {
             st.tethering.shutdown();
             let _ = slint::quit_event_loop();
@@ -60,10 +106,7 @@ pub fn handle_tray_action(st: &mut AppState, action: TrayAction) {
 
 pub fn handle_ui_action(st: &mut AppState, action: UiAction) {
     match action {
-        UiAction::ToggleHotspot(on) => {
-            let cmd = if on { TetheringCommand::Start } else { TetheringCommand::Stop };
-            let _ = st.tethering.send(cmd);
-        }
+        UiAction::ToggleHotspot(on) => request_hotspot_toggle(st, on),
         UiAction::SaveIdentity { ssid, password, band_index } => {
             let band = if band_index == 1 { WifiBand::Band5Ghz } else { WifiBand::Band24Ghz };
             let _ = st.tethering.send(TetheringCommand::UpdateIdentity(NetworkIdentity {
@@ -104,28 +147,15 @@ pub fn handle_ui_action(st: &mut AppState, action: UiAction) {
             sync_ui_snapshot(st);
             update_tray_tooltip(st);
         }
-        UiAction::SelectBackdrop(b) => {
-            if st.cfg.backdrop == b {
-                return;
-            }
+        UiAction::SelectBackdrop(b) if st.cfg.backdrop != b => {
             st.cfg.backdrop = b;
-            if let Err(err) = st.ui.refresh_appearance(b, st.cfg.theme == ThemeMode::Dark) {
-                eprintln!("[murup] refresh_appearance failed: {err}");
-            }
-            sync_ui_snapshot(st);
-            let _ = st.cfg.save();
+            apply_appearance(st);
         }
-        UiAction::SelectTheme(t) => {
-            if st.cfg.theme == t {
-                return;
-            }
+        UiAction::SelectTheme(t) if st.cfg.theme != t => {
             st.cfg.theme = t;
-            if let Err(err) = st.ui.refresh_appearance(st.cfg.backdrop, t == ThemeMode::Dark) {
-                eprintln!("[murup] refresh_appearance failed: {err}");
-            }
-            sync_ui_snapshot(st);
-            let _ = st.cfg.save();
+            apply_appearance(st);
         }
+        UiAction::SelectBackdrop(_) | UiAction::SelectTheme(_) => {}
         UiAction::SelectLanguage(lang) => {
             st.cfg.language = lang;
             let _ = st.cfg.save();
@@ -165,13 +195,12 @@ pub fn sync_ui_snapshot(st: &mut AppState) {
 
 fn build_ui_snapshot(st: &AppState) -> UiSnapshot {
     let snap = &st.latest_snap;
-    let selected_adapter_index = snap
-        .selected_adapter
-        .as_ref()
+    let selected_adapter_index = snap.selected_adapter.as_ref()
         .and_then(|sel| snap.adapters.iter().position(|a| &a.name == sel))
         .unwrap_or(0) as i32;
     UiSnapshot {
         hotspot_active: snap.active,
+        hotspot_busy: st.toggle_gate.is_busy(),
         status_countdown: st.countdown.format_mm_ss(),
         ssid: snap.identity.ssid.clone(),
         password: snap.identity.passphrase.clone(),
@@ -191,5 +220,29 @@ fn build_ui_snapshot(st: &AppState) -> UiSnapshot {
         backdrop: st.cfg.backdrop,
         theme: st.cfg.theme,
         language: st.cfg.language,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ToggleGate;
+
+    #[test]
+    fn toggle_gate_blocks_duplicates_and_ignores_stale_acks() {
+        let mut gate = ToggleGate::default();
+        assert!(!gate.is_busy());
+        assert!(!gate.ack(1));
+        assert_eq!(gate.begin(), Some(1));
+        assert!(gate.is_busy());
+        assert_eq!(gate.begin(), None);
+        assert!(!gate.ack(0));
+        assert!(gate.is_busy());
+        assert!(gate.ack(1));
+        assert!(!gate.is_busy());
+        assert_eq!(gate.begin(), Some(2));
+        assert!(!gate.ack(1));
+        assert!(gate.is_busy());
+        assert!(gate.ack(3));
+        assert!(!gate.is_busy());
     }
 }

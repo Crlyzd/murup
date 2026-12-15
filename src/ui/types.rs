@@ -14,6 +14,7 @@ pub struct UiClientRow {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UiSnapshot {
     pub hotspot_active: bool,
+    pub hotspot_busy: bool,
     pub status_countdown: String,
     pub ssid: String,
     pub password: String,

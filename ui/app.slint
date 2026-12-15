@@ -15,6 +15,7 @@ export component MainWindow inherits Window {
     in property <UiStrings> strings;
     in-out property <int> active-tab: 0;
     in-out property <bool> hotspot-active: false;
+    in property <bool> hotspot-busy: false;
     in property <string> status-countdown: "";
     in property <string> ssid: "Murup-Hotspot";
     in property <string> password: "";
@@ -160,6 +161,7 @@ export component MainWindow inherits Window {
 
             if root.active-tab == 0 : HotspotTab {
                 vertical-stretch: 1; strings: root.strings; hotspot-active <=> root.hotspot-active;
+                hotspot-busy: root.hotspot-busy;
                 ssid: root.ssid; password: root.password; band-index: root.band-index;
                 max-clients: root.max-clients; clients: root.clients; qr-image: root.qr-image;
                 toggle-hotspot(v) => { root.toggle-hotspot(v); }

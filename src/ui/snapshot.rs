@@ -40,6 +40,7 @@ pub fn apply_snapshot_to_window(
     }
 
     set_if_changed!(hotspot_active, set_hotspot_active, snap.hotspot_active);
+    set_if_changed!(hotspot_busy, set_hotspot_busy, snap.hotspot_busy);
     set_if_changed!(status_countdown, set_status_countdown, snap.status_countdown.clone().into());
     set_if_changed!(ssid, set_ssid, snap.ssid.clone().into());
     set_if_changed!(password, set_password, snap.password.clone().into());

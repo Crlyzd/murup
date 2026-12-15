@@ -1,53 +1,5 @@
-export struct UiStrings {
-    tab-hotspot: string,
-    tab-settings: string,
-    tab-about: string,
-    status-active-prefix: string,
-    status-stopped: string,
-    hotspot-title: string,
-    hotspot-sub: string,
-    identity-title: string,
-    edit-label: string,
-    save-label: string,
-    cancel-label: string,
-    password-label: string,
-    band-label: string,
-    scan-qr-label: string,
-    clients-title: string,
-    clients-of-word: string,
-    col-hostname: string,
-    col-ip: string,
-    col-mac: string,
-    empty-clients: string,
-    adapter-label: string,
-    medium-label: string,
-    powersave-title: string,
-    powersave-sub: string,
-    autostart-title: string,
-    autostart-sub: string,
-    timeout-label: string,
-    minute-1: string,
-    minute-3: string,
-    minute-5: string,
-    backdrop-label: string,
-    theme-label: string,
-    theme-dark: string,
-    theme-light: string,
-    language-label: string,
-    about-desc: string,
-    made-with: string,
-    made-by: string,
-    btn-github: string,
-    btn-docs: string,
-    support-dev: string,
-    btn-report: string,
-}
-
-export struct ClientRow {
-    hostname: string,
-    ip: string,
-    mac: string,
-}
+import { UiStrings, ClientRow } from "types.slint";
+export { UiStrings, ClientRow }
 
 export global MurupTheme {
     in-out property <bool> is-dark: true;
@@ -80,11 +32,14 @@ export component MurupCard inherits Rectangle {
 
 export component MurupSwitch inherits Rectangle {
     in-out property <bool> checked: false;
+    in property <bool> enabled: true;
+    in property <bool> auto-toggle: true;
     callback toggled(bool);
 
     width: 42px;
     height: 24px;
     border-radius: 12px;
+    opacity: root.enabled ? 1.0 : 0.6;
     background: root.checked ? MurupTheme.accent : MurupTheme.switch-off;
     animate background { duration: 150ms; easing: ease-out; }
 
@@ -101,10 +56,16 @@ export component MurupSwitch inherits Rectangle {
     }
 
     TouchArea {
-        mouse-cursor: pointer;
+        mouse-cursor: root.enabled ? pointer : default;
         clicked => {
-            root.checked = !root.checked;
-            root.toggled(root.checked);
+            if (root.enabled) {
+                if (root.auto-toggle) {
+                    root.checked = !root.checked;
+                    root.toggled(root.checked);
+                } else {
+                    root.toggled(!root.checked);
+                }
+            }
         }
     }
 }

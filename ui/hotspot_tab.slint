@@ -3,6 +3,7 @@ import { MurupTheme, MurupCard, MurupSwitch, MurupPillButton, UiStrings, ClientR
 export component HotspotTab inherits VerticalLayout {
     in property <UiStrings> strings;
     in-out property <bool> hotspot-active: false;
+    in property <bool> hotspot-busy: false;
     in property <string> ssid: "Murup-Hotspot";
     in property <string> password: "";
     in property <int> band-index: 0;
@@ -37,8 +38,10 @@ export component HotspotTab inherits VerticalLayout {
             VerticalLayout {
                 alignment: center;
                 MurupSwitch {
-                    checked: root.hotspot-active;
-                    toggled(val) => { root.hotspot-active = val; root.toggle-hotspot(val); }
+                    checked <=> root.hotspot-active;
+                    enabled: !root.hotspot-busy;
+                    auto-toggle: false;
+                    toggled(val) => { root.toggle-hotspot(val); }
                 }
             }
         }

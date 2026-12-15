@@ -21,7 +21,7 @@ use slint::{Timer, TimerMode};
 
 use app::{
     handle_tray_action, handle_ui_action, open_flyout, sync_ui_snapshot, update_tray_tooltip,
-    update_ui_countdown, AppState,
+    update_ui_countdown, AppState, ToggleGate,
 };
 use config::AppConfig;
 use error::Result;
@@ -73,6 +73,7 @@ fn main() -> Result<()> {
     let state = Rc::new(RefCell::new(AppState {
         cfg,
         latest_snap: TetheringSnapshot::default(),
+        toggle_gate: ToggleGate::default(),
         countdown,
         tray,
         ui,
@@ -108,8 +109,10 @@ fn main() -> Result<()> {
             }
         }
         while let Ok(snap) = snap_rx.try_recv() {
+            st.toggle_gate.ack(snap.ack_toggle_seq);
             st.latest_snap = snap;
             sync_ui_snapshot(&mut st);
+            update_tray_tooltip(&st);
         }
         while let Ok(action) = action_rx.try_recv() {
             handle_ui_action(&mut st, action);
