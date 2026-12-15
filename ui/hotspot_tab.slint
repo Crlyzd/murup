@@ -1,0 +1,236 @@
+import { MurupTheme, MurupCard, MurupSwitch, MurupPillButton, UiStrings, ClientRow } from "theme.slint";
+
+export component HotspotTab inherits VerticalLayout {
+    in property <UiStrings> strings;
+    in-out property <bool> hotspot-active: false;
+    in property <string> ssid: "Murup-Hotspot";
+    in property <string> password: "";
+    in property <int> band-index: 0;
+    in property <int> max-clients: 8;
+    in property <[ClientRow]> clients: [];
+    in property <image> qr-image;
+
+    callback toggle-hotspot(bool);
+    callback save-identity(string, string, int);
+
+    property <bool> editing: false;
+    property <bool> show-pass: false;
+    property <string> draft-ssid: "";
+    property <string> draft-password: "";
+    property <int> draft-band: 0;
+
+    spacing: 10px;
+
+    // 1. Master Hotspot Toggle Card
+    MurupCard {
+        height: 64px;
+        HorizontalLayout {
+            padding: 14px;
+            spacing: 12px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+                Text { text: strings.hotspot-title; color: MurupTheme.text-primary; font-size: 14px; font-weight: 700; overflow: elide; }
+                Text { text: strings.hotspot-sub; color: MurupTheme.text-secondary; font-size: 11px; overflow: elide; }
+            }
+            VerticalLayout {
+                alignment: center;
+                MurupSwitch {
+                    checked: root.hotspot-active;
+                    toggled(val) => { root.hotspot-active = val; root.toggle-hotspot(val); }
+                }
+            }
+        }
+    }
+
+    // 2. Network Identity + Vector QR Card
+    MurupCard {
+        height: 196px;
+        HorizontalLayout {
+            padding: 14px;
+            spacing: 12px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 5px;
+
+                HorizontalLayout {
+                    height: 26px;
+                    spacing: 8px;
+                    Text {
+                        text: strings.identity-title; color: MurupTheme.text-primary;
+                        font-size: 13px; font-weight: 700; vertical-alignment: center;
+                        horizontal-stretch: 1; overflow: elide;
+                    }
+                    MurupPillButton {
+                        width: 66px; height: 24px;
+                        label: root.editing ? strings.save-label : strings.edit-label;
+                        active: root.editing;
+                        clicked => {
+                            if (root.editing) {
+                                root.editing = false;
+                                root.save-identity(root.draft-ssid, root.draft-password, root.draft-band);
+                            } else {
+                                root.draft-ssid = root.ssid;
+                                root.draft-password = root.password;
+                                root.draft-band = root.band-index;
+                                root.editing = true;
+                            }
+                        }
+                    }
+                }
+
+                Text { text: "SSID"; color: MurupTheme.text-muted; font-size: 10px; font-weight: 600; }
+                Rectangle {
+                    height: 28px; border-radius: 7px; background: MurupTheme.input-bg;
+                    border-width: 1px; border-color: root.editing ? MurupTheme.accent : MurupTheme.card-border;
+                    if !root.editing : Text {
+                        x: 8px; width: parent.width - 16px; height: parent.height;
+                        text: root.ssid; color: MurupTheme.text-primary;
+                        font-size: 12px; font-weight: 600; vertical-alignment: center; overflow: elide;
+                    }
+                    if root.editing : TextInput {
+                        x: 8px; width: parent.width - 16px; height: parent.height;
+                        text <=> root.draft-ssid; color: MurupTheme.text-primary;
+                        font-size: 12px; vertical-alignment: center; single-line: true;
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: strings.password-label; color: MurupTheme.text-muted;
+                        font-size: 10px; font-weight: 600; horizontal-stretch: 1;
+                    }
+                    if !root.editing : TouchArea {
+                        width: 36px; height: 14px; mouse-cursor: pointer;
+                        clicked => { root.show-pass = !root.show-pass; }
+                        Text {
+                            text: root.show-pass ? "Hide" : "Show";
+                            color: MurupTheme.accent; font-size: 10px; font-weight: 600;
+                            horizontal-alignment: right;
+                        }
+                    }
+                }
+                Rectangle {
+                    height: 28px; border-radius: 7px; background: MurupTheme.input-bg;
+                    border-width: 1px; border-color: root.editing ? MurupTheme.accent : MurupTheme.card-border;
+                    if !root.editing : Text {
+                        x: 8px; width: parent.width - 16px; height: parent.height;
+                        text: root.show-pass ? root.password : "••••••••••••";
+                        color: MurupTheme.text-primary; font-size: 12px;
+                        vertical-alignment: center; overflow: elide;
+                    }
+                    if root.editing : TextInput {
+                        x: 8px; width: parent.width - 16px; height: parent.height;
+                        text <=> root.draft-password; color: MurupTheme.text-primary;
+                        font-size: 12px; vertical-alignment: center; single-line: true;
+                    }
+                }
+
+                HorizontalLayout {
+                    height: 24px;
+                    spacing: 6px;
+                    Text {
+                        text: strings.band-label; color: MurupTheme.text-muted;
+                        font-size: 10px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1;
+                    }
+                    if !root.editing : Rectangle {
+                        width: 72px; height: 22px; border-radius: 6px; background: MurupTheme.accent-soft;
+                        Text {
+                            text: root.band-index == 1 ? "5 GHz" : "2.4 GHz";
+                            color: MurupTheme.accent; font-size: 11px; font-weight: 700;
+                            horizontal-alignment: center; vertical-alignment: center;
+                        }
+                    }
+                    if root.editing : HorizontalLayout {
+                        spacing: 4px;
+                        MurupPillButton {
+                            width: 56px; height: 22px; label: "2.4 GHz";
+                            active: root.draft-band == 0; clicked => { root.draft-band = 0; }
+                        }
+                        MurupPillButton {
+                            width: 50px; height: 22px; label: "5 GHz";
+                            active: root.draft-band == 1; clicked => { root.draft-band = 1; }
+                        }
+                    }
+                }
+            }
+
+            VerticalLayout {
+                width: 132px;
+                alignment: center;
+                spacing: 5px;
+                Rectangle {
+                    width: 132px; height: 132px; border-radius: 10px;
+                    background: #ffffff; border-width: 1px; border-color: MurupTheme.card-border;
+                    Image {
+                        x: 6px; y: 6px; width: 120px; height: 120px;
+                        source: root.qr-image; image-fit: contain;
+                    }
+                }
+                Text {
+                    text: strings.scan-qr-label; color: MurupTheme.text-secondary;
+                    font-size: 10px; font-weight: 600; horizontal-alignment: center; overflow: elide;
+                }
+            }
+        }
+    }
+
+    // 3. Connected Clients Roster Card
+    MurupCard {
+        vertical-stretch: 1;
+        VerticalLayout {
+            padding: 12px;
+            spacing: 6px;
+
+            HorizontalLayout {
+                height: 22px;
+                Text {
+                    text: strings.clients-title; color: MurupTheme.text-primary;
+                    font-size: 13px; font-weight: 700; vertical-alignment: center;
+                    horizontal-stretch: 1; overflow: elide;
+                }
+                Rectangle {
+                    width: 78px; height: 20px; border-radius: 10px; background: MurupTheme.accent-soft;
+                    Text {
+                        text: root.clients.length + " " + strings.clients-of-word + " " + root.max-clients;
+                        color: MurupTheme.accent; font-size: 11px; font-weight: 700;
+                        horizontal-alignment: center; vertical-alignment: center;
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                height: 18px;
+                padding-left: 6px; padding-right: 6px;
+                Text { text: strings.col-hostname; color: MurupTheme.text-muted; font-size: 10px; font-weight: 600; horizontal-stretch: 2; }
+                Text { text: strings.col-ip; color: MurupTheme.text-muted; font-size: 10px; font-weight: 600; horizontal-stretch: 2; }
+                Text { text: strings.col-mac; color: MurupTheme.text-muted; font-size: 10px; font-weight: 600; horizontal-stretch: 2; horizontal-alignment: right; }
+            }
+
+            if root.clients.length == 0 : VerticalLayout {
+                vertical-stretch: 1;
+                alignment: center;
+                Text { text: strings.empty-clients; color: MurupTheme.text-muted; font-size: 12px; horizontal-alignment: center; }
+            }
+
+            if root.clients.length > 0 : Flickable {
+                vertical-stretch: 1;
+                content-height: root.clients.length * 28px;
+                VerticalLayout {
+                    for row in root.clients : Rectangle {
+                        height: 28px;
+                        border-radius: 6px;
+                        HorizontalLayout {
+                            padding-left: 6px; padding-right: 6px; spacing: 6px;
+                            Text { text: row.hostname; color: MurupTheme.text-primary; font-size: 11px; font-weight: 500; vertical-alignment: center; horizontal-stretch: 2; overflow: elide; }
+                            Text { text: row.ip; color: MurupTheme.text-secondary; font-size: 11px; vertical-alignment: center; horizontal-stretch: 2; overflow: elide; }
+                            Text { text: row.mac; color: MurupTheme.text-muted; font-size: 10px; vertical-alignment: center; horizontal-stretch: 2; horizontal-alignment: right; overflow: elide; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

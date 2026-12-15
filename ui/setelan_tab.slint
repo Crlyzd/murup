@@ -1,0 +1,230 @@
+import { MurupTheme, MurupCard, MurupSwitch, MurupSelect, MurupPillButton, UiStrings } from "theme.slint";
+
+export component SetelanTab inherits Rectangle {
+    in property <UiStrings> strings;
+    in property <[string]> adapters: ["Auto (Active Internet)"];
+    in-out property <int> adapter-index: 0;
+    in-out property <int> medium-index: 0;
+    in-out property <bool> powersave-override: true;
+    in-out property <bool> auto-start: true;
+    in-out property <int> timeout-index: 1;
+    in-out property <int> backdrop-index: 0;
+    in-out property <int> language-index: 0;
+
+    callback select-adapter(int);
+    callback select-medium(int);
+    callback toggle-powersave(bool);
+    callback toggle-autostart(bool);
+    callback select-timeout(int);
+    callback select-backdrop(int);
+    callback select-theme(bool);
+    callback select-language(int);
+
+    // 0 = none, 1 = adapter, 2 = medium, 3 = timeout, 4 = language
+    property <int> open-dropdown: 0;
+
+    if root.open-dropdown != 0 : TouchArea {
+        z: 20;
+        clicked => { root.open-dropdown = 0; }
+    }
+
+    VerticalLayout {
+        spacing: 8px;
+
+        // 1. Source Adapter
+        MurupCard {
+            height: 62px;
+            z: root.open-dropdown == 1 ? 50 : 1;
+            VerticalLayout {
+                padding: 10px;
+                spacing: 4px;
+                Text { text: strings.adapter-label; color: MurupTheme.text-secondary; font-size: 11px; font-weight: 600; }
+                MurupSelect {
+                    model: root.adapters;
+                    current-index <=> root.adapter-index;
+                    open: root.open-dropdown == 1;
+                    toggled => { root.open-dropdown = root.open-dropdown == 1 ? 0 : 1; }
+                    selected(idx) => {
+                        root.open-dropdown = 0;
+                        root.select-adapter(idx);
+                    }
+                }
+            }
+        }
+
+        // 2. Broadcasting Medium
+        MurupCard {
+            height: 62px;
+            z: root.open-dropdown == 2 ? 50 : 1;
+            VerticalLayout {
+                padding: 10px;
+                spacing: 4px;
+                Text { text: strings.medium-label; color: MurupTheme.text-secondary; font-size: 11px; font-weight: 600; }
+                MurupSelect {
+                    model: ["Wi-Fi", "Bluetooth"];
+                    current-index <=> root.medium-index;
+                    open: root.open-dropdown == 2;
+                    toggled => { root.open-dropdown = root.open-dropdown == 2 ? 0 : 2; }
+                    selected(idx) => {
+                        root.open-dropdown = 0;
+                        root.select-medium(idx);
+                    }
+                }
+            }
+        }
+
+        // 3. Power-Saving Override
+        MurupCard {
+            height: 54px;
+            HorizontalLayout {
+                padding: 12px;
+                spacing: 10px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 2px;
+                    Text { text: strings.powersave-title; color: MurupTheme.text-primary; font-size: 12px; font-weight: 600; overflow: elide; }
+                    Text { text: strings.powersave-sub; color: MurupTheme.text-secondary; font-size: 10px; overflow: elide; }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    MurupSwitch {
+                        checked: root.powersave-override;
+                        toggled(val) => {
+                            root.powersave-override = val;
+                            root.toggle-powersave(val);
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. Start with Windows
+        MurupCard {
+            height: 54px;
+            HorizontalLayout {
+                padding: 12px;
+                spacing: 10px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 2px;
+                    Text { text: strings.autostart-title; color: MurupTheme.text-primary; font-size: 12px; font-weight: 600; overflow: elide; }
+                    Text { text: strings.autostart-sub; color: MurupTheme.text-secondary; font-size: 10px; overflow: elide; }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    MurupSwitch {
+                        checked: root.auto-start;
+                        toggled(val) => {
+                            root.auto-start = val;
+                            root.toggle-autostart(val);
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5. Tray Auto-Exit Timeout
+        MurupCard {
+            height: 62px;
+            z: root.open-dropdown == 3 ? 50 : 1;
+            VerticalLayout {
+                padding: 10px;
+                spacing: 4px;
+                Text { text: strings.timeout-label; color: MurupTheme.text-secondary; font-size: 11px; font-weight: 600; }
+                MurupSelect {
+                    model: [strings.minute-1, strings.minute-3, strings.minute-5];
+                    current-index <=> root.timeout-index;
+                    open: root.open-dropdown == 3;
+                    toggled => { root.open-dropdown = root.open-dropdown == 3 ? 0 : 3; }
+                    selected(idx) => {
+                        root.open-dropdown = 0;
+                        root.select-timeout(idx);
+                    }
+                }
+            }
+        }
+
+        // 6. Backdrop & Theme
+        MurupCard {
+            height: 64px;
+            HorizontalLayout {
+                padding: 10px;
+                spacing: 12px;
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    Text { text: strings.backdrop-label; color: MurupTheme.text-secondary; font-size: 11px; font-weight: 600; }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        MurupPillButton {
+                            horizontal-stretch: 1; height: 28px; label: "Acrylic";
+                            active: root.backdrop-index == 0;
+                            clicked => {
+                                root.backdrop-index = 0;
+                                root.select-backdrop(0);
+                            }
+                        }
+                        MurupPillButton {
+                            horizontal-stretch: 1; height: 28px; label: "Mica";
+                            active: root.backdrop-index == 1;
+                            clicked => {
+                                root.backdrop-index = 1;
+                                root.select-backdrop(1);
+                            }
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    Text { text: strings.theme-label; color: MurupTheme.text-secondary; font-size: 11px; font-weight: 600; }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        MurupPillButton {
+                            horizontal-stretch: 1; height: 28px; label: strings.theme-dark;
+                            active: MurupTheme.is-dark;
+                            clicked => {
+                                MurupTheme.is-dark = true;
+                                root.select-theme(true);
+                            }
+                        }
+                        MurupPillButton {
+                            horizontal-stretch: 1; height: 28px; label: strings.theme-light;
+                            active: !MurupTheme.is-dark;
+                            clicked => {
+                                MurupTheme.is-dark = false;
+                                root.select-theme(false);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 7. 5-Language Selector (opens upward)
+        MurupCard {
+            height: 62px;
+            z: root.open-dropdown == 4 ? 50 : 1;
+            VerticalLayout {
+                padding: 10px;
+                spacing: 4px;
+                Text { text: strings.language-label; color: MurupTheme.text-secondary; font-size: 11px; font-weight: 600; }
+                MurupSelect {
+                    model: ["English", "Bahasa Indonesia", "Jawa Ngoko", "Jawa Krama", "Jawa Malangan"];
+                    current-index <=> root.language-index;
+                    open: root.open-dropdown == 4;
+                    open-upward: true;
+                    toggled => { root.open-dropdown = root.open-dropdown == 4 ? 0 : 4; }
+                    selected(idx) => {
+                        root.open-dropdown = 0;
+                        root.select-language(idx);
+                    }
+                }
+            }
+        }
+    }
+}

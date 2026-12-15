@@ -1,0 +1,192 @@
+import { MurupTheme, UiStrings, ClientRow } from "theme.slint";
+import { HotspotTab } from "hotspot_tab.slint";
+import { SetelanTab } from "setelan_tab.slint";
+import { AboutTab } from "about_tab.slint";
+
+export { MurupTheme, UiStrings, ClientRow }
+
+export component MainWindow inherits Window {
+    title: "Murup";
+    no-frame: true;
+    background: #00000000;
+    width: 460px;
+    height: 610px;
+
+    in property <UiStrings> strings;
+    in-out property <int> active-tab: 0;
+    in-out property <bool> hotspot-active: false;
+    in property <string> status-countdown: "";
+    in property <string> ssid: "Murup-Hotspot";
+    in property <string> password: "";
+    in property <int> band-index: 0;
+    in property <int> max-clients: 8;
+    in property <[ClientRow]> clients: [];
+    in property <image> qr-image;
+    in property <[string]> adapters: ["Auto (Active Internet)"];
+    in-out property <int> adapter-index: 0;
+    in-out property <int> medium-index: 0;
+    in-out property <bool> powersave-override: true;
+    in-out property <bool> auto-start: true;
+    in-out property <int> timeout-index: 1;
+    in-out property <int> backdrop-index: 0;
+    in-out property <int> language-index: 0;
+    in property <string> telemetry-label: "Slint Native • Rust WinRT • DWM Acrylic";
+
+    callback begin-drag();
+    callback minimize-window();
+    callback close-to-tray();
+    callback toggle-hotspot(bool);
+    callback save-identity(string, string, int);
+    callback select-adapter(int);
+    callback select-medium(int);
+    callback toggle-powersave(bool);
+    callback toggle-autostart(bool);
+    callback select-timeout(int);
+    callback select-backdrop(int);
+    callback select-theme(bool);
+    callback select-language(int);
+    callback open-link(string);
+
+    Rectangle {
+        width: parent.width; height: parent.height;
+        border-radius: 12px;
+        background: MurupTheme.window-tint;
+        border-width: 1px; border-color: MurupTheme.window-border;
+
+        VerticalLayout {
+            padding: 12px;
+            spacing: 10px;
+
+            // Custom Draggable Titlebar
+            Rectangle {
+                height: 36px;
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        TouchArea {
+                            pointer-event(ev) => {
+                                if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                                    root.begin-drag();
+                                }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+
+                            Rectangle {
+                                width: 26px; height: 26px; y: 5px;
+                                border-radius: 7px; background: MurupTheme.accent-soft;
+                                Path {
+                                    x: 5px; y: 4px; width: 16px; height: 17px;
+                                    viewbox-width: 24; viewbox-height: 24; fill: MurupTheme.accent;
+                                    commands: "M13.5 0.67s0.74 2.65 0.74 4.8c0 2.06-1.35 3.73-3.41 3.73-2.07 0-3.63-1.67-3.63-3.73l0.03-0.36C5.21 7.51 4 10.62 4 14c0 4.42 3.58 8 8 8s8-3.58 8-8C20 8.61 17.41 3.8 13.5 0.67z";
+                                }
+                            }
+
+                            Text {
+                                text: "Murup"; color: MurupTheme.text-primary;
+                                font-size: 14px; font-weight: 700; vertical-alignment: center;
+                            }
+
+                            Rectangle {
+                                height: 22px; y: 7px; border-radius: 11px;
+                                background: MurupTheme.input-bg; border-width: 1px; border-color: MurupTheme.card-border;
+                                HorizontalLayout {
+                                    padding-left: 8px; padding-right: 9px; spacing: 6px;
+                                    Rectangle {
+                                        width: 8px; height: 8px; y: 7px; border-radius: 4px;
+                                        background: root.hotspot-active ? MurupTheme.success : MurupTheme.text-muted;
+                                    }
+                                    Text {
+                                        text: root.hotspot-active
+                                            ? (root.status-countdown != "" ? strings.status-active-prefix + " • " + root.status-countdown : strings.status-active-prefix)
+                                            : strings.status-stopped;
+                                        color: MurupTheme.text-secondary;
+                                        font-size: 11px; font-weight: 600; vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        width: 28px; height: 28px; y: 4px; border-radius: 7px;
+                        background: min-ta.has-hover ? MurupTheme.hover-bg : transparent;
+                        Path {
+                            x: 8px; y: 8px; width: 12px; height: 12px;
+                            viewbox-width: 24; viewbox-height: 24;
+                            stroke: MurupTheme.text-secondary; stroke-width: 2px; commands: "M5 12h14";
+                        }
+                        min-ta := TouchArea { mouse-cursor: pointer; clicked => { root.minimize-window(); } }
+                    }
+
+                    Rectangle {
+                        width: 28px; height: 28px; y: 4px; border-radius: 7px;
+                        background: close-ta.has-hover ? #ef444433 : transparent;
+                        Path {
+                            x: 8px; y: 8px; width: 12px; height: 12px;
+                            viewbox-width: 24; viewbox-height: 24;
+                            stroke: close-ta.has-hover ? MurupTheme.danger : MurupTheme.text-secondary;
+                            stroke-width: 2px; commands: "M6 6l12 12M18 6L6 18";
+                        }
+                        close-ta := TouchArea { mouse-cursor: pointer; clicked => { root.close-to-tray(); } }
+                    }
+                }
+            }
+
+            // 3-Tab Bar
+            Rectangle {
+                height: 36px; border-radius: 10px;
+                background: MurupTheme.input-bg; border-width: 1px; border-color: MurupTheme.card-border;
+                HorizontalLayout {
+                    padding: 3px; spacing: 4px;
+                    for tab-info[idx] in [strings.tab-hotspot, strings.tab-settings, strings.tab-about] : Rectangle {
+                        horizontal-stretch: 1; border-radius: 7px;
+                        background: root.active-tab == idx
+                            ? MurupTheme.accent : (tab-ta.has-hover ? MurupTheme.hover-bg : transparent);
+                        animate background { duration: 120ms; }
+                        Text {
+                            text: tab-info; color: root.active-tab == idx ? #ffffff : MurupTheme.text-secondary;
+                            font-size: 12px; font-weight: root.active-tab == idx ? 700 : 500;
+                            horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+                        }
+                        tab-ta := TouchArea { mouse-cursor: pointer; clicked => { root.active-tab = idx; } }
+                    }
+                }
+            }
+
+            if root.active-tab == 0 : HotspotTab {
+                vertical-stretch: 1; strings: root.strings; hotspot-active <=> root.hotspot-active;
+                ssid: root.ssid; password: root.password; band-index: root.band-index;
+                max-clients: root.max-clients; clients: root.clients; qr-image: root.qr-image;
+                toggle-hotspot(v) => { root.toggle-hotspot(v); }
+                save-identity(s, p, b) => { root.save-identity(s, p, b); }
+            }
+
+            if root.active-tab == 1 : SetelanTab {
+                vertical-stretch: 1; strings: root.strings; adapters: root.adapters;
+                adapter-index <=> root.adapter-index; medium-index <=> root.medium-index;
+                powersave-override <=> root.powersave-override; auto-start <=> root.auto-start;
+                timeout-index <=> root.timeout-index; backdrop-index <=> root.backdrop-index;
+                language-index <=> root.language-index;
+                select-adapter(i) => { root.select-adapter(i); }
+                select-medium(i) => { root.select-medium(i); }
+                toggle-powersave(v) => { root.toggle-powersave(v); }
+                toggle-autostart(v) => { root.toggle-autostart(v); }
+                select-timeout(i) => { root.select-timeout(i); }
+                select-backdrop(i) => { root.select-backdrop(i); }
+                select-theme(d) => { root.select-theme(d); }
+                select-language(i) => { root.select-language(i); }
+            }
+
+            if root.active-tab == 2 : AboutTab {
+                vertical-stretch: 1; strings: root.strings; telemetry-label: root.telemetry-label;
+                open-link(k) => { root.open-link(k); }
+            }
+        }
+    }
+}

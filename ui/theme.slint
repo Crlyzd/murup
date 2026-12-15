@@ -1,0 +1,246 @@
+export struct UiStrings {
+    tab-hotspot: string,
+    tab-settings: string,
+    tab-about: string,
+    status-active-prefix: string,
+    status-stopped: string,
+    hotspot-title: string,
+    hotspot-sub: string,
+    identity-title: string,
+    edit-label: string,
+    save-label: string,
+    password-label: string,
+    band-label: string,
+    scan-qr-label: string,
+    clients-title: string,
+    clients-of-word: string,
+    col-hostname: string,
+    col-ip: string,
+    col-mac: string,
+    empty-clients: string,
+    adapter-label: string,
+    medium-label: string,
+    powersave-title: string,
+    powersave-sub: string,
+    autostart-title: string,
+    autostart-sub: string,
+    timeout-label: string,
+    minute-1: string,
+    minute-3: string,
+    minute-5: string,
+    backdrop-label: string,
+    theme-label: string,
+    theme-dark: string,
+    theme-light: string,
+    language-label: string,
+    about-desc: string,
+    made-with: string,
+    made-by: string,
+    btn-github: string,
+    btn-docs: string,
+    support-dev: string,
+    btn-report: string,
+}
+
+export struct ClientRow {
+    hostname: string,
+    ip: string,
+    mac: string,
+}
+
+export global MurupTheme {
+    in-out property <bool> is-dark: true;
+
+    out property <color> window-tint: is-dark ? #11131998 : #f4f6fbc6;
+    out property <color> window-border: is-dark ? #ffffff22 : #0f172a1c;
+    out property <color> card-bg: is-dark ? #1b1e289e : #ffffffc2;
+    out property <color> card-border: is-dark ? #ffffff18 : #0f172a16;
+    out property <color> input-bg: is-dark ? #0e1016b8 : #eef1f7e0;
+    out property <color> dropdown-bg: is-dark ? #1c202bf5 : #fffffff7;
+    out property <color> hover-bg: is-dark ? #ffffff14 : #0f172a0e;
+    out property <color> text-primary: is-dark ? #f5f7fa : #0f172a;
+    out property <color> text-secondary: is-dark ? #aeb6c4 : #475569;
+    out property <color> text-muted: is-dark ? #7c8596 : #64748b;
+    out property <color> accent: #ff7a1a;
+    out property <color> accent-hover: #ff923f;
+    out property <color> accent-soft: is-dark ? #ff7a1a2a : #ff7a1a20;
+    out property <color> success: #22c55e;
+    out property <color> danger: #ef4444;
+    out property <color> switch-off: is-dark ? #ffffff26 : #0f172a26;
+}
+
+export component MurupCard inherits Rectangle {
+    background: MurupTheme.card-bg;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: MurupTheme.card-border;
+}
+
+export component MurupSwitch inherits Rectangle {
+    in-out property <bool> checked: false;
+    callback toggled(bool);
+
+    width: 42px;
+    height: 24px;
+    border-radius: 12px;
+    background: root.checked ? MurupTheme.accent : MurupTheme.switch-off;
+    animate background { duration: 150ms; easing: ease-out; }
+
+    Rectangle {
+        width: 18px;
+        height: 18px;
+        border-radius: 9px;
+        y: 3px;
+        x: root.checked ? 21px : 3px;
+        background: #ffffff;
+        drop-shadow-blur: 4px;
+        drop-shadow-color: #00000033;
+        animate x { duration: 150ms; easing: ease-out; }
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+}
+
+export component MurupPillButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 30px;
+    border-radius: 8px;
+    background: root.active ? MurupTheme.accent : (ta.has-hover ? MurupTheme.hover-bg : MurupTheme.input-bg);
+    border-width: 1px;
+    border-color: root.active ? MurupTheme.accent : MurupTheme.card-border;
+    animate background { duration: 120ms; }
+
+    Text {
+        text: root.label;
+        color: root.active ? #ffffff : MurupTheme.text-primary;
+        font-size: 12px;
+        font-weight: root.active ? 600 : 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component MurupSelect inherits Rectangle {
+    in property <[string]> model;
+    in-out property <int> current-index: 0;
+    in-out property <bool> open: false;
+    in property <bool> open-upward: false;
+    in property <length> max-list-height: 156px;
+    callback toggled();
+    callback selected(int);
+
+    property <length> item-h: 30px;
+    property <length> list-h: min(root.max-list-height, max(30px, root.model.length * root.item-h + 8px));
+
+    height: 32px;
+    border-radius: 8px;
+    background: trigger-ta.has-hover ? MurupTheme.hover-bg : MurupTheme.input-bg;
+    border-width: 1px;
+    border-color: root.open ? MurupTheme.accent : MurupTheme.card-border;
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 6px;
+
+        Text {
+            text: (root.current-index >= 0 && root.current-index < root.model.length)
+                ? root.model[root.current-index]
+                : "—";
+            color: MurupTheme.text-primary;
+            font-size: 12px;
+            font-weight: 500;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+
+        Path {
+            width: 12px;
+            height: 12px;
+            y: 10px;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            fill: transparent;
+            stroke: MurupTheme.text-secondary;
+            stroke-width: 2px;
+            commands: root.open ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6";
+        }
+    }
+
+    trigger-ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.open = !root.open;
+            root.toggled();
+        }
+    }
+
+    if root.open : Rectangle {
+        x: 0px;
+        y: root.open-upward ? -(root.list-h + 4px) : root.height + 4px;
+        width: root.width;
+        height: root.list-h;
+        z: 80;
+        border-radius: 10px;
+        background: MurupTheme.dropdown-bg;
+        border-width: 1px;
+        border-color: MurupTheme.accent;
+        drop-shadow-blur: 18px;
+        drop-shadow-color: #00000066;
+
+        Flickable {
+            x: 4px;
+            y: 4px;
+            width: parent.width - 8px;
+            height: parent.height - 8px;
+            content-height: root.model.length * root.item-h;
+
+            VerticalLayout {
+                for label[idx] in root.model : Rectangle {
+                    height: root.item-h;
+                    border-radius: 6px;
+                    background: item-ta.has-hover
+                        ? MurupTheme.accent-soft
+                        : (idx == root.current-index ? MurupTheme.hover-bg : transparent);
+
+                    Text {
+                        x: 8px;
+                        width: parent.width - 16px;
+                        height: parent.height;
+                        text: label;
+                        color: idx == root.current-index ? MurupTheme.accent : MurupTheme.text-primary;
+                        font-size: 12px;
+                        font-weight: idx == root.current-index ? 600 : 400;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    item-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.current-index = idx;
+                            root.open = false;
+                            root.selected(idx);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
