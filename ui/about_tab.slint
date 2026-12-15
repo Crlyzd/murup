@@ -47,8 +47,6 @@ export component AboutTab inherits Rectangle {
     }
 
     VerticalLayout {
-        spacing: 0px;
-
         // Unboxed Bukaake-Style Hero
         VerticalLayout {
             vertical-stretch: 1; padding-top: 4px; padding-bottom: 8px; spacing: 7px; alignment: center;
@@ -125,12 +123,12 @@ export component AboutTab inherits Rectangle {
                     Rectangle {
                         z: 90; width: 0px; height: 0px; x: parent.width / 2; y: parent.height / 2;
 
-                        MiniHeart { life: root.p0; dx: -26px; rise: 64px; base-size: 12px; tint: #ef4444; }
+                        MiniHeart { life: root.p0; dx: -26px; rise: 64px; tint: #ef4444; }
                         MiniHeart { life: root.p1; dx: 24px;  rise: 70px; base-size: 11px; tint: #f43f5e; }
                         MiniHeart { life: root.p2; dx: -10px; rise: 80px; base-size: 13px; tint: #ec4899; }
                         MiniHeart { life: root.p3; dx: 34px;  rise: 60px; base-size: 10px; tint: #fb7185; }
                         MiniHeart { life: root.p4; dx: -36px; rise: 58px; base-size: 10px; tint: #ff7a1a; }
-                        MiniHeart { life: root.p5; dx: 12px;  rise: 78px; base-size: 12px; tint: #a855f7; }
+                        MiniHeart { life: root.p5; dx: 12px;  rise: 78px; tint: #a855f7; }
                         MiniHeart { life: root.p6; dx: -18px; rise: 68px; base-size: 11px; tint: #e11d48; }
                         MiniHeart { life: root.p7; dx: 28px;  rise: 62px; base-size: 13px; tint: #f43f5e; }
                     }
@@ -199,15 +197,15 @@ export component AboutTab inherits Rectangle {
 
                 HorizontalLayout {
                     height: 50px; padding-left: 12px; padding-right: 12px; spacing: 8px;
-                    VerticalLayout { width: (parent.width - 32px) / 2; alignment: center; MurupPillButton { height: 30px; label: strings.btn-github; clicked => { root.open-link("github"); } } }
-                    VerticalLayout { width: (parent.width - 32px) / 2; alignment: center; MurupPillButton { height: 30px; label: strings.btn-docs; clicked => { root.open-link("docs"); } } }
+                    VerticalLayout { width: (parent.width - 32px) / 2; alignment: center; MurupPillButton { label: strings.btn-github; clicked => { root.open-link("github"); } } }
+                    VerticalLayout { width: (parent.width - 32px) / 2; alignment: center; MurupPillButton { label: strings.btn-docs; clicked => { root.open-link("docs"); } } }
                 }
 
                 MurupDivider {}
 
                 HorizontalLayout {
                     height: 50px; padding-left: 12px; padding-right: 12px;
-                    VerticalLayout { horizontal-stretch: 1; alignment: center; MurupPillButton { height: 30px; label: strings.btn-report; clicked => { root.open-link("report"); } } }
+                    VerticalLayout { horizontal-stretch: 1; alignment: center; MurupPillButton { label: strings.btn-report; clicked => { root.open-link("report"); } } }
                 }
             }
         }
@@ -222,7 +220,7 @@ export component AboutTab inherits Rectangle {
                 horizontal-stretch: 1; spacing: 3px; alignment: start;
                 Path {
                     y: 4px; width: 14px; height: 14px; viewbox-width: 14; viewbox-height: 14;
-                    fill: transparent; stroke: MurupTheme.text-muted; stroke-width: 1.1px;
+                    stroke: MurupTheme.text-muted; stroke-width: 1.1px;
                     commands: "M3.5 3.5 H10.5 V10.5 H3.5 Z M5.5 1 V3.5 M8.5 1 V3.5 M5.5 10.5 V13 M8.5 10.5 V13 M1 5.5 H3.5 M1 8.5 H3.5 M10.5 5.5 H13 M10.5 8.5 H13";
                 }
                 Text {
@@ -235,7 +233,7 @@ export component AboutTab inherits Rectangle {
                 spacing: 3px; alignment: end;
                 Path {
                     y: 4px; width: 10px; height: 14px; viewbox-width: 10; viewbox-height: 14;
-                    fill: transparent; stroke: MurupTheme.text-muted; stroke-width: 1.1px;
+                    stroke: MurupTheme.text-muted; stroke-width: 1.1px;
                     commands: "M5 2.0 C7.2 4.3 8.8 6.1 8.8 8.4 C8.8 10.4 7.1 12.0 5 12.0 C2.9 12.0 1.2 10.4 1.2 8.4 C1.2 6.1 2.8 4.3 5 2.0 Z";
                 }
                 Text {

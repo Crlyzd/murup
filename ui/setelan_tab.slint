@@ -47,7 +47,6 @@ export component SetelanTab inherits Rectangle {
                     model: ["Wi-Fi", "Bluetooth"];
                     current-index <=> root.medium-index;
                     open: root.open-dropdown == 2;
-                    select-width: 156px;
                     toggled => { root.open-dropdown = root.open-dropdown == 2 ? 0 : 2; }
                 }
             }
@@ -79,7 +78,6 @@ export component SetelanTab inherits Rectangle {
                     model: [strings.minute-1, strings.minute-3, strings.minute-5];
                     current-index <=> root.timeout-index;
                     open: root.open-dropdown == 3;
-                    select-width: 156px;
                     toggled => { root.open-dropdown = root.open-dropdown == 3 ? 0 : 3; }
                 }
             }
@@ -145,7 +143,6 @@ export component SetelanTab inherits Rectangle {
                     model: ["English", "Bahasa Indonesia", "Jawa Ngoko", "Jawa Krama", "Jawa Malangan"];
                     current-index <=> root.language-index;
                     open: root.open-dropdown == 4;
-                    select-width: 156px;
                     toggled => { root.open-dropdown = root.open-dropdown == 4 ? 0 : 4; }
                 }
             }

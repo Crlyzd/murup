@@ -65,7 +65,7 @@ export component HotspotTab inherits VerticalLayout {
                         font-size: 13px; font-weight: 700; vertical-alignment: center;
                         horizontal-stretch: 1; overflow: elide;
                     }
-                    if root.editing : MurupPillButton { width: 58px; height: 24px; label: strings.cancel-label; active: false; clicked => { root.editing = false; } }
+                    if root.editing : MurupPillButton { width: 58px; height: 24px; label: strings.cancel-label; clicked => { root.editing = false; } }
                     MurupPillButton {
                         width: root.editing ? 56px : 66px; height: 24px;
                         label: root.editing ? strings.save-label : strings.edit-label;
@@ -96,7 +96,7 @@ export component HotspotTab inherits VerticalLayout {
                     if root.editing : TextInput {
                         x: 8px; width: parent.width - 16px; height: parent.height;
                         text <=> root.draft-ssid; color: MurupTheme.text-primary;
-                        font-size: 12px; vertical-alignment: center; single-line: true;
+                        font-size: 12px; vertical-alignment: center;
                     }
                 }
 
@@ -119,7 +119,7 @@ export component HotspotTab inherits VerticalLayout {
                                 x: 3px; y: 6px; width: 16px; height: 16px;
                                 Path {
                                     width: 16px; height: 16px;
-                                    viewbox-width: 24; viewbox-height: 24; fill: transparent;
+                                    viewbox-width: 24; viewbox-height: 24;
                                     stroke: eye-ta.has-hover || root.show-pass ? MurupTheme.accent : MurupTheme.text-secondary;
                                     stroke-width: 1.3px;
                                     commands: root.show-pass
@@ -136,7 +136,7 @@ export component HotspotTab inherits VerticalLayout {
                     if root.editing : TextInput {
                         x: 8px; width: parent.width - 16px; height: parent.height;
                         text <=> root.draft-password; color: MurupTheme.text-primary;
-                        font-size: 12px; vertical-alignment: center; single-line: true;
+                        font-size: 12px; vertical-alignment: center;
                     }
                 }
 
