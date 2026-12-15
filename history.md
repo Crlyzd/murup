@@ -299,7 +299,8 @@
   - `.\build.ps1 -Check -NoPause`: Exited `0` (**21 passed, 0 failed** in `cargo test`, `cargo clippy --all-targets -- -D warnings` clean with `0` warnings/errors, and `[Check 3/3]` line-count & zero-`unwrap`/`expect` governance audit passed).
 
 ## Session 24 — 2026-12-16: `README.md` & `v0.1.0` Release Notes Sync with Session 23
-- **Documentation Updates ([README.md](README.md))**:
+- **Documentation Updates ([README.md](README.md), [screenshots/hero.webp](screenshots/hero.webp))**:
+  - Replaced the real-data screenshot (`F:\1.png`) with a synthetic, privacy-safe dual-theme (`Acrylic Light Deep Copper` / `Acrylic Dark`) hero showcase at `screenshots/hero.webp` (demo SSID `Murup-5G`, synthetic `WIFI:` QR SVG, and LAA MACs `02:00:00:*`) and embedded it in `README.md`.
   - Removed the `Architecture & Engineering Standards` section (`src/` directory tree and `AGENTS.md` governance bullets) per user feedback to keep `README.md` user-focused.
   - Updated `Why Murup?` and `Features` bullets to reflect interactive default launch (`murup.exe`), Windows sign-in `--tray` autostart, foreground wake focus, and tray auto-exit keeping the Mobile Hotspot active.
 - **Release Notes Artifact (`release_notes_v0.1.0.md`)**:

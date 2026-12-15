@@ -15,6 +15,14 @@
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-0984e3?style=flat-square" alt="GPL-3.0 License" /></a>
   </p>
 
+  <br />
+
+  <img width="1280" alt="Murup Mobile Hotspot Flyout Showcase" src="screenshots/hero.webp" />
+
+  <p align="center">
+    <em>Dual-theme Acrylic frosted-glass flyout (Light Deep Copper &amp; Dark): live hotspot toggle, scannable Wi-Fi QR code, and connected clients at a glance.</em>
+  </p>
+
 </div>
 
 <br />
