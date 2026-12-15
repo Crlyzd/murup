@@ -81,8 +81,8 @@ Windows includes a capable Mobile Hotspot engine, yet managing it day-to-day oft
 
 ## ⚙️ Usage & Configuration
 
-- **Tray-First Launch**: Run `murup.exe` normally to start the daemon in the system tray and auto-start the hotspot.
-- **Open Flyout Immediately**: Pass `--ui` (`murup.exe --ui`) to show the flyout right away on startup.
+- **Interactive Launch**: Run `murup.exe` normally (or pass `--ui`) to auto-start the hotspot and open the frosted-glass flyout immediately.
+- **Silent Tray Launch**: Pass `--tray` (or `--autostart` / `--background`) to start silently in the system tray with the hotspot active and countdown running—used automatically by Windows sign-in autostart (`HKCU\...\Run`).
 
 Preferences are automatically saved to `%APPDATA%\Murup\config.toml`:
 

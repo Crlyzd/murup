@@ -35,4 +35,4 @@ Applies to `ui/`, `src/ui/`, `src/dwm/`, and `src/tray/`. Every file must stay *
   - Hero Badge (`Murup v0.1.0 (x64)`), Author Attribution (`"Made with ❤️ by Kaleksanan Bagus"`), GitHub & Docs links, Sponsorship buttons (`Saweria`, `Ko-fi`), and Bug Reporter + runtime telemetry (`Slint Native • Rust WinRT • DWM Mica`).
 
 ## System Tray & Auto-Terminating Daemon (`src/tray/`)
-- On boot/launch: activate tethering engine, register tray icon showing active countdown, and exit cleanly after the configured timeout (e.g. 3 minutes) unless the interactive flyout is opened.
+- On launch: activate tethering engine and register the tray icon showing active countdown. Interactive launches (`murup.exe` or `--ui`) open the flyout immediately, whereas Windows sign-in autostart (`--tray`, or `--autostart`/`--background`) stays hidden in the tray and exits cleanly after the configured timeout (e.g. 3 minutes) unless the interactive flyout is opened.
