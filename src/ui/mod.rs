@@ -2,7 +2,7 @@ pub mod links;
 pub mod qr;
 pub mod types;
 
-pub use types::{telemetry_text, to_ui_strings, UiAction, UiClientRow, UiSnapshot};
+pub use types::{to_ui_strings, UiAction, UiClientRow, UiSnapshot};
 
 use std::rc::Rc;
 
@@ -11,14 +11,14 @@ use slint::{ComponentHandle, Global, ModelRc, SharedString, VecModel};
 use crate::config::{BackdropMode, ThemeMode};
 use crate::dwm::{
     apply_window_appearance, begin_window_drag, ensure_interactive_window, hwnd_from_slint_window,
-    position_bottom_right,
+    position_bottom_right, update_window_appearance,
 };
 use crate::error::{MurupError, Result};
 use crate::i18n::Language;
 use crate::{ClientRow, MainWindow, MurupTheme};
 
 const DEFAULT_WIDTH_PX: i32 = 460;
-const DEFAULT_HEIGHT_PX: i32 = 610;
+const DEFAULT_HEIGHT_PX: i32 = 520;
 
 /// Owns the Slint `MainWindow` and bridges snapshots/actions without tethering coupling.
 pub struct UiController {
@@ -58,7 +58,7 @@ impl UiController {
     pub fn refresh_appearance(&self, backdrop: BackdropMode, dark: bool) -> Result<()> {
         MurupTheme::get(&self.window).set_is_dark(dark);
         let hwnd = hwnd_from_slint_window(self.window.window())?;
-        apply_window_appearance(hwnd, backdrop, dark)
+        update_window_appearance(hwnd, backdrop, dark)
     }
 
     /// Completes deferred DWM styling, positioning, and focus once the native `HWND` exists.
@@ -93,7 +93,7 @@ impl UiController {
             self.ensure_window_configured(backdrop, dark)
         } else {
             let hwnd = hwnd_from_slint_window(self.window.window())?;
-            apply_window_appearance(hwnd, backdrop, dark)?;
+            update_window_appearance(hwnd, backdrop, dark)?;
             ensure_interactive_window(hwnd)
         }
     }
@@ -149,7 +149,6 @@ impl UiController {
         if prev.is_none_or(|p| p.backdrop != snap.backdrop) {
             let idx = if snap.backdrop == BackdropMode::Mica { 1 } else { 0 };
             self.window.set_backdrop_index(idx);
-            self.window.set_telemetry_label(telemetry_text(snap.backdrop).into());
         }
         set_if_changed!(language, set_language_index, snap.language.to_index() as i32);
         if prev.is_none_or(|p| p.theme != snap.theme) {

@@ -10,7 +10,7 @@ export component MainWindow inherits Window {
     no-frame: true;
     background: #00000000;
     width: 460px;
-    height: 610px;
+    height: 520px;
 
     in property <UiStrings> strings;
     in-out property <int> active-tab: 0;
@@ -30,7 +30,6 @@ export component MainWindow inherits Window {
     in-out property <int> timeout-index: 1;
     in-out property <int> backdrop-index: 0;
     in-out property <int> language-index: 0;
-    in property <string> telemetry-label: "Slint Native • Rust WinRT • DWM Acrylic";
 
     callback begin-drag();
     callback minimize-window();
@@ -145,7 +144,7 @@ export component MainWindow inherits Window {
                 HorizontalLayout {
                     padding: 3px; spacing: 4px;
                     for tab-info[idx] in [strings.tab-hotspot, strings.tab-settings, strings.tab-about] : Rectangle {
-                        horizontal-stretch: 1; border-radius: 7px;
+                        width: (parent.width - 14px) / 3; border-radius: 7px;
                         background: root.active-tab == idx
                             ? MurupTheme.accent : (tab-ta.has-hover ? MurupTheme.hover-bg : transparent);
                         animate background { duration: 120ms; }
@@ -184,7 +183,7 @@ export component MainWindow inherits Window {
             }
 
             if root.active-tab == 2 : AboutTab {
-                vertical-stretch: 1; strings: root.strings; telemetry-label: root.telemetry-label;
+                vertical-stretch: 1; strings: root.strings; backdrop-index: root.backdrop-index;
                 open-link(k) => { root.open-link(k); }
             }
         }

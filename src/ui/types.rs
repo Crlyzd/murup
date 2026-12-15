@@ -52,15 +52,6 @@ pub enum UiAction {
     HideToTray,
 }
 
-/// Formats the runtime telemetry footer string for the About tab.
-pub fn telemetry_text(backdrop: BackdropMode) -> String {
-    let mode = match backdrop {
-        BackdropMode::Acrylic => "DWM Acrylic",
-        BackdropMode::Mica => "DWM Mica",
-    };
-    format!("Slint Native • Rust WinRT • {mode}")
-}
-
 /// Converts a static `Translations` bundle into the Slint `UiStrings` struct.
 pub fn to_ui_strings(t: Translations) -> UiStrings {
     UiStrings {

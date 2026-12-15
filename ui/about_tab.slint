@@ -1,4 +1,5 @@
 import { MurupTheme, MurupCard, MurupPillButton, UiStrings } from "theme.slint";
+import { MurupDivider } from "settings_rows.slint";
 
 component MiniHeart inherits Path {
     in property <float> life: 0.0;
@@ -10,34 +11,26 @@ component MiniHeart inherits Path {
     in property <color> tint: #ff4d6d;
 
     property <float> age: 1.0 - root.life;
-    property <float> ease: 1.0 - (1.0 - age) * (1.0 - age);
+    property <float> ease: 1.0 - (1.0 - age) * (1.0 - age) * (1.0 - age);
 
     visible: root.life > 0.001;
-    width: root.base-size * (0.8 + 0.35 * sin(age * 180deg));
+    width: root.base-size * (0.6 + 0.75 * ease);
     height: root.width;
-    x: root.origin-x + root.dx * ease + 4px * sin(age * 360deg) - root.width / 2;
+    x: root.origin-x + root.dx * ease - root.width / 2;
     y: root.origin-y - root.rise * ease - root.height / 2;
-    opacity: root.life > 0.92 ? (1.0 - root.life) / 0.08 : root.life / 0.92;
-    viewbox-width: 24;
-    viewbox-height: 24;
-    fill: root.tint;
+    opacity: age < 0.45 ? 1.0 - age * 0.12 : max(0.0, (1.0 - age) / 0.55 * 0.946);
+    viewbox-width: 24; viewbox-height: 24; fill: root.tint;
     commands: "M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z";
 }
 
 export component AboutTab inherits Rectangle {
     in property <UiStrings> strings;
-    in property <string> telemetry-label: "Slint Native • Rust WinRT • DWM Acrylic";
+    in property <int> backdrop-index: 0;
     callback open-link(string);
 
     property <float> heart-pop: 0.0;
-    property <float> p0: 0.0;
-    property <float> p1: 0.0;
-    property <float> p2: 0.0;
-    property <float> p3: 0.0;
-    property <float> p4: 0.0;
-    property <float> p5: 0.0;
-    property <float> p6: 0.0;
-    property <float> p7: 0.0;
+    property <float> p0: 0.0; property <float> p1: 0.0; property <float> p2: 0.0; property <float> p3: 0.0;
+    property <float> p4: 0.0; property <float> p5: 0.0; property <float> p6: 0.0; property <float> p7: 0.0;
     property <int> next-slot: 0;
 
     Timer {
@@ -46,166 +39,189 @@ export component AboutTab inherits Rectangle {
             || root.p3 > 0.0 || root.p4 > 0.0 || root.p5 > 0.0 || root.p6 > 0.0 || root.p7 > 0.0;
         triggered => {
             root.heart-pop = max(0.0, root.heart-pop - 0.09);
-            root.p0 = max(0.0, root.p0 - 0.022);
-            root.p1 = max(0.0, root.p1 - 0.020);
-            root.p2 = max(0.0, root.p2 - 0.024);
-            root.p3 = max(0.0, root.p3 - 0.021);
-            root.p4 = max(0.0, root.p4 - 0.023);
-            root.p5 = max(0.0, root.p5 - 0.019);
-            root.p6 = max(0.0, root.p6 - 0.022);
-            root.p7 = max(0.0, root.p7 - 0.020);
+            root.p0 = max(0.0, root.p0 - 0.022); root.p1 = max(0.0, root.p1 - 0.020);
+            root.p2 = max(0.0, root.p2 - 0.024); root.p3 = max(0.0, root.p3 - 0.021);
+            root.p4 = max(0.0, root.p4 - 0.023); root.p5 = max(0.0, root.p5 - 0.019);
+            root.p6 = max(0.0, root.p6 - 0.022); root.p7 = max(0.0, root.p7 - 0.020);
         }
     }
 
     VerticalLayout {
-        spacing: 10px;
+        spacing: 0px;
 
-        // Hero Card
-        MurupCard {
-            VerticalLayout {
-                padding: 16px;
-                spacing: 8px;
+        // Unboxed Bukaake-Style Hero
+        VerticalLayout {
+            vertical-stretch: 1; padding-top: 4px; padding-bottom: 8px; spacing: 7px; alignment: center;
+
+            HorizontalLayout {
                 alignment: center;
+                Rectangle {
+                    width: 46px; height: 46px; border-radius: 23px; background: MurupTheme.accent-soft;
+                    Path {
+                        x: 9px; y: 8px; width: 28px; height: 30px; viewbox-width: 24; viewbox-height: 24; fill: MurupTheme.accent;
+                        commands: "M13.5 0.67s0.74 2.65 0.74 4.8c0 2.06-1.35 3.73-3.41 3.73-2.07 0-3.63-1.67-3.63-3.73l0.03-0.36C5.21 7.51 4 10.62 4 14c0 4.42 3.58 8 8 8s8-3.58 8-8C20 8.61 17.41 3.8 13.5 0.67zM11.71 19c-1.78 0-3.22-1.4-3.22-3.14 0-1.62 1.05-2.76 2.81-3.12 1.77-0.36 3.6-1.21 4.62-2.58 0.39 1.29 0.59 2.65 0.59 4.04 0 2.65-2.15 4.8-4.8 4.8z";
+                    }
+                }
+            }
 
-                HorizontalLayout {
+            HorizontalLayout {
+                height: 24px;
+                alignment: center;
+                spacing: 8px;
+                Text {
+                    height: 24px;
+                    text: "Murup"; color: MurupTheme.text-primary;
+                    font-size: 16px; font-weight: 700; vertical-alignment: center;
+                }
+                VerticalLayout {
                     alignment: center;
                     Rectangle {
-                        width: 56px; height: 56px;
-                        border-radius: 16px;
-                        background: MurupTheme.accent-soft;
-                        border-width: 1px;
-                        border-color: MurupTheme.accent;
-
-                        Path {
-                            x: 13px; y: 12px; width: 30px; height: 32px;
-                            viewbox-width: 24; viewbox-height: 24;
-                            fill: MurupTheme.accent;
-                            commands: "M13.5 0.67s0.74 2.65 0.74 4.8c0 2.06-1.35 3.73-3.41 3.73-2.07 0-3.63-1.67-3.63-3.73l0.03-0.36C5.21 7.51 4 10.62 4 14c0 4.42 3.58 8 8 8s8-3.58 8-8C20 8.61 17.41 3.8 13.5 0.67zM11.71 19c-1.78 0-3.22-1.4-3.22-3.14 0-1.62 1.05-2.76 2.81-3.12 1.77-0.36 3.6-1.21 4.62-2.58 0.39 1.29 0.59 2.65 0.59 4.04 0 2.65-2.15 4.8-4.8 4.8z";
-                        }
-                    }
-                }
-
-                Text {
-                    text: "Murup v0.1.0 (x64)";
-                    color: MurupTheme.text-primary;
-                    font-size: 15px;
-                    font-weight: 700;
-                    horizontal-alignment: center;
-                }
-
-                Text {
-                    text: strings.about-desc;
-                    color: MurupTheme.text-secondary;
-                    font-size: 11px;
-                    wrap: word-wrap;
-                    horizontal-alignment: center;
-                }
-
-                // Author Attribution + Interactive Vector Heart
-                HorizontalLayout {
-                    alignment: center;
-                    spacing: 5px;
-                    height: 26px;
-
-                    Text { text: strings.made-with; color: MurupTheme.text-secondary; font-size: 12px; vertical-alignment: center; }
-
-                    heart-btn := Rectangle {
-                        width: 24px; height: 24px;
-                        property <float> scale-boost: 1.0 + 0.38 * sin(root.heart-pop * 180deg);
-
-                        // Floating 8-Heart Particle Pool (anchored at exact heart center)
-                        Rectangle {
-                            z: 90;
-                            width: 0px;
-                            height: 0px;
-                            x: parent.width / 2;
-                            y: parent.height / 2;
-
-                            MiniHeart { life: root.p0; dx: -26px; rise: 64px; base-size: 12px; tint: #ff4d6d; }
-                            MiniHeart { life: root.p1; dx: 24px;  rise: 70px; base-size: 11px; tint: #ff7a1a; }
-                            MiniHeart { life: root.p2; dx: -10px; rise: 80px; base-size: 13px; tint: #ef4444; }
-                            MiniHeart { life: root.p3; dx: 34px;  rise: 56px; base-size: 10px; tint: #fb7185; }
-                            MiniHeart { life: root.p4; dx: -36px; rise: 54px; base-size: 10px; tint: #f43f5e; }
-                            MiniHeart { life: root.p5; dx: 12px;  rise: 78px; base-size: 12px; tint: #ff4d6d; }
-                            MiniHeart { life: root.p6; dx: -18px; rise: 68px; base-size: 11px; tint: #ff7a1a; }
-                            MiniHeart { life: root.p7; dx: 28px;  rise: 62px; base-size: 13px; tint: #ef4444; }
-                        }
-
-                        Path {
-                            width: 16px * parent.scale-boost;
-                            height: 16px * parent.scale-boost;
-                            x: (parent.width - self.width) / 2;
-                            y: (parent.height - self.height) / 2;
-                            viewbox-width: 24; viewbox-height: 24;
-                            fill: #ef4444;
-                            commands: "M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z";
-                        }
-                        TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => {
-                                root.heart-pop = 1.0;
-                                if (root.next-slot == 0) { root.p0 = 1.0; root.p1 = 1.0; }
-                                if (root.next-slot == 1) { root.p2 = 1.0; root.p3 = 1.0; }
-                                if (root.next-slot == 2) { root.p4 = 1.0; root.p5 = 1.0; }
-                                if (root.next-slot == 3) { root.p6 = 1.0; root.p7 = 1.0; }
-                                root.next-slot = mod(root.next-slot + 1, 4);
-                            }
-                        }
-                    }
-
-                    Text { text: strings.made-by; color: MurupTheme.text-secondary; font-size: 12px; vertical-alignment: center; }
-
-                    TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { root.open-link("author"); }
+                        width: 84px; height: 20px; border-radius: 10px;
+                        background: MurupTheme.input-bg; border-width: 1px; border-color: MurupTheme.card-border;
                         Text {
-                            text: "Kaleksanan Bagus";
-                            color: MurupTheme.accent;
-                            font-size: 12px;
-                            font-weight: 700;
-                            vertical-alignment: center;
+                            width: parent.width; height: parent.height;
+                            text: "v0.1.0 (x64)"; color: MurupTheme.text-primary;
+                            font-size: 10.5px; font-weight: 600; letter-spacing: 0.3px;
+                            horizontal-alignment: center; vertical-alignment: center;
                         }
                     }
                 }
             }
-        }
 
-        // Repository & Docs Links
-        MurupCard {
-            height: 54px;
             HorizontalLayout {
-                padding: 10px;
-                spacing: 8px;
-                MurupPillButton { horizontal-stretch: 1; height: 32px; label: strings.btn-github; clicked => { root.open-link("github"); } }
-                MurupPillButton { horizontal-stretch: 1; height: 32px; label: strings.btn-docs; clicked => { root.open-link("docs"); } }
+                alignment: center;
+                Text {
+                    width: 340px; text: strings.about-desc; color: MurupTheme.text-secondary;
+                    font-size: 11px; wrap: word-wrap; horizontal-alignment: center;
+                }
+            }
+
+            // Author Attribution + Interactive Vector Heart
+            HorizontalLayout {
+                alignment: center;
+                spacing: 4px;
+                height: 22px;
+
+                Text { text: strings.made-with; color: MurupTheme.text-secondary; font-size: 12px; vertical-alignment: center; }
+
+                heart-btn := Rectangle {
+                    width: 18px; height: 20px;
+                    property <float> scale-boost: root.heart-pop > 0.0
+                        ? (root.heart-pop > 0.65 ? 1.0 - 0.25 * ((root.heart-pop - 0.65) / 0.35) : 1.0 + 0.38 * sin((root.heart-pop / 0.65) * 180deg))
+                        : (heart-ta.has-hover ? 1.25 : 1.0);
+
+                    // Floating 8-Heart Particle Pool (anchored at exact heart center)
+                    Rectangle {
+                        z: 90; width: 0px; height: 0px; x: parent.width / 2; y: parent.height / 2;
+
+                        MiniHeart { life: root.p0; dx: -26px; rise: 64px; base-size: 12px; tint: #ef4444; }
+                        MiniHeart { life: root.p1; dx: 24px;  rise: 70px; base-size: 11px; tint: #f43f5e; }
+                        MiniHeart { life: root.p2; dx: -10px; rise: 80px; base-size: 13px; tint: #ec4899; }
+                        MiniHeart { life: root.p3; dx: 34px;  rise: 60px; base-size: 10px; tint: #fb7185; }
+                        MiniHeart { life: root.p4; dx: -36px; rise: 58px; base-size: 10px; tint: #ff7a1a; }
+                        MiniHeart { life: root.p5; dx: 12px;  rise: 78px; base-size: 12px; tint: #a855f7; }
+                        MiniHeart { life: root.p6; dx: -18px; rise: 68px; base-size: 11px; tint: #e11d48; }
+                        MiniHeart { life: root.p7; dx: 28px;  rise: 62px; base-size: 13px; tint: #f43f5e; }
+                    }
+
+                    Path {
+                        width: 14px * parent.scale-boost;
+                        height: 14px * parent.scale-boost;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        viewbox-width: 24; viewbox-height: 24;
+                        fill: #ef4444;
+                        commands: "M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z";
+                    }
+                    heart-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.heart-pop = 1.0;
+                            if (root.next-slot == 0) { root.p0 = 1.0; root.p1 = 1.0; }
+                            if (root.next-slot == 1) { root.p2 = 1.0; root.p3 = 1.0; }
+                            if (root.next-slot == 2) { root.p4 = 1.0; root.p5 = 1.0; }
+                            if (root.next-slot == 3) { root.p6 = 1.0; root.p7 = 1.0; }
+                            root.next-slot = mod(root.next-slot + 1, 4);
+                        }
+                    }
+                }
+
+                Text { text: strings.made-by; color: MurupTheme.text-secondary; font-size: 12px; vertical-alignment: center; }
+
+                TouchArea {
+                    mouse-cursor: pointer; clicked => { root.open-link("author"); }
+                    Text { text: "Kaleksanan Bagus"; color: MurupTheme.accent; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+                }
             }
         }
 
-        // Sponsorship & Bug Report
+        // Consolidated Community & Support Card
         MurupCard {
             VerticalLayout {
-                padding: 12px;
-                spacing: 8px;
-                Text { text: strings.support-dev; color: MurupTheme.text-secondary; font-size: 11px; font-weight: 600; }
                 HorizontalLayout {
-                    spacing: 8px;
-                    MurupPillButton { horizontal-stretch: 1; height: 32px; label: "Saweria"; active: true; clicked => { root.open-link("saweria"); } }
-                    MurupPillButton { horizontal-stretch: 1; height: 32px; label: "Ko-fi"; clicked => { root.open-link("kofi"); } }
+                    height: 54px; padding-left: 12px; padding-right: 12px; spacing: 10px;
+                    Text {
+                        text: strings.support-dev; color: MurupTheme.text-primary;
+                        font-size: 12px; font-weight: 600; vertical-alignment: center;
+                        horizontal-stretch: 1; overflow: elide;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            MurupPillButton { width: 82px; height: 30px; label: "Saweria"; active: true; clicked => { root.open-link("saweria"); } }
+                            MurupPillButton { width: 74px; height: 30px; label: "Ko-fi"; clicked => { root.open-link("kofi"); } }
+                        }
+                    }
                 }
-                MurupPillButton { height: 32px; label: strings.btn-report; clicked => { root.open-link("report"); } }
+
+                MurupDivider {}
+
+                HorizontalLayout {
+                    height: 50px; padding-left: 12px; padding-right: 12px; spacing: 8px;
+                    VerticalLayout { width: (parent.width - 32px) / 2; alignment: center; MurupPillButton { height: 30px; label: strings.btn-github; clicked => { root.open-link("github"); } } }
+                    VerticalLayout { width: (parent.width - 32px) / 2; alignment: center; MurupPillButton { height: 30px; label: strings.btn-docs; clicked => { root.open-link("docs"); } } }
+                }
+
+                MurupDivider {}
+
+                HorizontalLayout {
+                    height: 50px; padding-left: 12px; padding-right: 12px;
+                    VerticalLayout { horizontal-stretch: 1; alignment: center; MurupPillButton { height: 30px; label: strings.btn-report; clicked => { root.open-link("report"); } } }
+                }
             }
         }
 
-        // Runtime Telemetry Footer
-        MurupCard {
-            height: 40px;
-            Text {
-                text: root.telemetry-label;
-                color: MurupTheme.text-muted;
-                font-size: 11px;
-                font-weight: 500;
-                horizontal-alignment: center;
-                vertical-alignment: center;
+        Rectangle { height: 10px; }
+
+        // Runtime Telemetry Footnote
+        HorizontalLayout {
+            height: 20px; padding-left: 4px; padding-right: 4px;
+
+            HorizontalLayout {
+                horizontal-stretch: 1; spacing: 6px; alignment: start;
+                Path {
+                    y: 4px; width: 12px; height: 12px; viewbox-width: 24; viewbox-height: 24;
+                    fill: transparent; stroke: MurupTheme.text-muted; stroke-width: 1.8px;
+                    commands: "M6 6h12v12H6z M9 2v4 M15 2v4 M9 18v4 M15 18v4 M2 9h4 M2 15h4 M18 9h4 M18 15h4";
+                }
+                Text {
+                    text: "Slint Native • Rust WinRT"; color: MurupTheme.text-muted;
+                    font-family: "Consolas"; font-size: 10.5px; vertical-alignment: center;
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 5px; alignment: end;
+                Path {
+                    y: 4px; width: 12px; height: 12px; viewbox-width: 24; viewbox-height: 24;
+                    fill: transparent; stroke: MurupTheme.text-muted; stroke-width: 1.8px;
+                    commands: "M12 2.7 C15.8 6.5 18.5 9.6 18.5 13.5 C18.5 17.1 15.6 20 12 20 C8.4 20 5.5 17.1 5.5 13.5 C5.5 9.6 8.2 6.5 12 2.7 Z";
+                }
+                Text {
+                    text: root.backdrop-index == 1 ? "DWM Mica" : "DWM Acrylic"; color: MurupTheme.text-muted;
+                    font-family: "Consolas"; font-size: 10.5px; vertical-alignment: center;
+                }
             }
         }
     }

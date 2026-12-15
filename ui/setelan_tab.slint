@@ -25,7 +25,7 @@ export component SetelanTab inherits Rectangle {
     property <int> open-dropdown: 0;
 
     VerticalLayout {
-        spacing: 12px;
+        spacing: 10px;
         alignment: start;
 
         // 1. Network
@@ -89,18 +89,18 @@ export component SetelanTab inherits Rectangle {
         c-appearance := MurupCard {
             VerticalLayout {
                 HorizontalLayout {
-                    height: 70px;
-                    padding: 12px;
+                    height: 68px;
+                    padding-top: 10px; padding-bottom: 10px; padding-left: 12px; padding-right: 12px;
                     spacing: 12px;
 
                     VerticalLayout {
-                        horizontal-stretch: 1;
+                        width: (parent.width - 36px) / 2;
                         spacing: 4px;
                         Text { text: strings.backdrop-label; color: MurupTheme.text-secondary; font-size: 11px; font-weight: 600; }
                         HorizontalLayout {
                             spacing: 6px;
                             MurupPillButton {
-                                horizontal-stretch: 1; height: 28px; label: "Acrylic";
+                                width: (parent.width - 6px) / 2; height: 28px; label: "Acrylic";
                                 active: root.backdrop-index == 0;
                                 clicked => {
                                     root.backdrop-index = 0;
@@ -108,7 +108,7 @@ export component SetelanTab inherits Rectangle {
                                 }
                             }
                             MurupPillButton {
-                                horizontal-stretch: 1; height: 28px; label: "Mica";
+                                width: (parent.width - 6px) / 2; height: 28px; label: "Mica";
                                 active: root.backdrop-index == 1;
                                 clicked => {
                                     root.backdrop-index = 1;
@@ -119,13 +119,13 @@ export component SetelanTab inherits Rectangle {
                     }
 
                     VerticalLayout {
-                        horizontal-stretch: 1;
+                        width: (parent.width - 36px) / 2;
                         spacing: 4px;
                         Text { text: strings.theme-label; color: MurupTheme.text-secondary; font-size: 11px; font-weight: 600; }
                         HorizontalLayout {
                             spacing: 6px;
                             MurupPillButton {
-                                horizontal-stretch: 1; height: 28px; label: strings.theme-dark;
+                                width: (parent.width - 6px) / 2; height: 28px; label: strings.theme-dark;
                                 active: MurupTheme.is-dark;
                                 clicked => {
                                     MurupTheme.is-dark = true;
@@ -133,7 +133,7 @@ export component SetelanTab inherits Rectangle {
                                 }
                             }
                             MurupPillButton {
-                                horizontal-stretch: 1; height: 28px; label: strings.theme-light;
+                                width: (parent.width - 6px) / 2; height: 28px; label: strings.theme-light;
                                 active: !MurupTheme.is-dark;
                                 clicked => {
                                     MurupTheme.is-dark = false;

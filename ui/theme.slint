@@ -117,13 +117,16 @@ export component MurupPillButton inherits Rectangle {
     background: root.active ? MurupTheme.accent : (ta.has-hover ? MurupTheme.hover-bg : MurupTheme.input-bg);
     border-width: 1px;
     border-color: root.active ? MurupTheme.accent : MurupTheme.card-border;
-    animate background { duration: 120ms; }
 
     Text {
+        x: 6px;
+        y: 0px;
+        width: parent.width - 12px;
+        height: parent.height;
         text: root.label;
         color: root.active ? #ffffff : MurupTheme.text-primary;
         font-size: 12px;
-        font-weight: root.active ? 600 : 500;
+        font-weight: 600;
         horizontal-alignment: center;
         vertical-alignment: center;
         overflow: elide;

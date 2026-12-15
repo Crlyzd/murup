@@ -17,7 +17,7 @@ export component MurupToggleRow inherits Rectangle {
     in-out property <bool> checked: false;
     callback toggled(bool);
 
-    height: 60px;
+    height: 55px;
 
     HorizontalLayout {
         padding-left: 12px;
@@ -62,7 +62,7 @@ export component MurupSelectRow inherits Rectangle {
     in-out property <int> current-index: 0;
     in property <bool> open: false;
     in property <length> select-width: 156px;
-    in property <length> row-height: 56px;
+    in property <length> row-height: 50px;
     out property <length> trigger-y: (root.height - 30px) / 2;
     out property <length> trigger-height: 30px;
     callback toggled();
