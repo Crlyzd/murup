@@ -38,5 +38,22 @@
 - **Root Cause**: Printed a single monolithic commit message in chat instead of categorizing files by logical subsystem, staging each group independently, and executing `git commit` directly.
 - **Corrective Guardrail**: Updated `AGENTS.md` and `.agents/skills/murup-git-governance/SKILL.md` to enforce the Grouped & Staged Autonomous Git Commit Workflow, `[MISTAKE]`/`[CORRECTION]` logging, and the Compilation Invariant.
 
+## Session 3 — 2026-12-15: UI Lifecycle & DWM Interactivity Fixes + QA Audit
+- **Root Cause & Fixes**:
+  - `--ui` previously invoked `show_flyout` before `slint::run_event_loop_until_quit()` had materialized the underlying `winit` `HWND`, causing early Win32 handle/backdrop setup to fail or be silently discarded.
+  - Replaced silent error discards with proper propagation/logging, added Win32 `WS_EX_TRANSPARENT` / `WS_EX_NOACTIVATE` clearing and `SetForegroundWindow` guard in `src/dwm/drag.rs` (`ensure_interactive_window`), and switched client/adapter UI updates to 1s `VecModel` snapshot diffing to avoid unnecessary UI churn.
+- **QA & Governance Audit Results**:
+  - `.\build.ps1 -Check -NoPause`: **14 passed, 0 failed** (`cargo test`), `cargo clippy --all-targets -- -D warnings` clean, `<= 250`-line ceiling and zero `.unwrap()`/`.expect()` audit passed.
+  - `unsafe` audit: Verified all `unsafe` blocks in `src/dwm/drag.rs` (2 blocks) and `src/dwm/blur.rs` (7 blocks) have accurate `// SAFETY:` comments.
+
+## Session 4 — 2026-12-15: Drag Release, Dropdown Overlay, Caption Strip & Embedded Icon + QA Audit
+- **Root Cause & Fixes**:
+  - **Drag pointer-grab release (`src/dwm/drag.rs`)**: `begin_window_drag` now posts a synthetic `WM_LBUTTONUP` via `PostMessageW` after `SendMessageW(WM_NCLBUTTONDOWN, HTCAPTION)` returns, releasing Slint's titlebar `TouchArea` pointer grab after Windows' modal drag loop consumes the hardware mouse-up.
+  - **Dropdown z-order & bleed-through (`ui/setelan_tab.slint`, `ui/theme.slint`)**: Refactored `SetelanTab` dropdowns into a root-level `MurupDropdownPopup` (`z: 100`) backed by an opaque `dropdown-bg` surface so expanded menus render above sibling controls without bleed-through.
+  - **Duplicate caption buttons (`src/dwm/drag.rs`, `src/dwm/blur.rs`)**: Added `strip_caption_buttons` (invoked from `apply_window_appearance`) to clear `WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX` and apply `SWP_FRAMECHANGED`, eliminating native `-`/`×` buttons behind the custom Slint titlebar.
+  - **Embedded `.ico` & taskbar icon (`build.rs`, `src/dwm/drag.rs`)**: Added multi-size `.ico` generation and Windows Kits `rc.exe` resource embedding in `build.rs`, paired with `apply_window_icons` (`LoadImageW` + `WM_SETICON` for `ICON_SMALL` and `ICON_BIG`) in `src/dwm/drag.rs`.
+- **QA & Governance Audit Results**:
+  - `.\build.ps1 -Check -NoPause`: **14 passed, 0 failed** (`cargo test`), `cargo clippy --all-targets -- -D warnings` clean, `<= 250`-line ceiling and zero `.unwrap()`/`.expect()` audit passed.
+  - `unsafe` audit: Verified all `unsafe` blocks in `src/dwm/drag.rs` (4 blocks: `ensure_interactive_window`, `begin_window_drag`, `strip_caption_buttons`, `apply_window_icons`) and `src/dwm/blur.rs` (7 blocks) have accurate `// SAFETY:` comments.
 
 
