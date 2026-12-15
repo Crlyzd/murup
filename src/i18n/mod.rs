@@ -1,4 +1,5 @@
 mod locales;
+mod locales_jv;
 
 use serde::{Deserialize, Serialize};
 
@@ -49,6 +50,7 @@ pub struct Translations {
     pub identity_title: &'static str,
     pub edit_label: &'static str,
     pub save_label: &'static str,
+    pub cancel_label: &'static str,
     pub password_label: &'static str,
     pub band_label: &'static str,
     pub scan_qr_label: &'static str,
@@ -97,6 +99,7 @@ mod tests {
             assert!(!t.tab_settings.is_empty());
             assert!(!t.tab_about.is_empty());
             assert!(!t.hotspot_title.is_empty());
+            assert!(!t.cancel_label.is_empty());
             assert!(!t.about_desc.is_empty());
             assert!(!t.tray_exit.is_empty());
         }
