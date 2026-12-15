@@ -6,12 +6,15 @@ use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::core::{s, w, HRESULT};
 use windows::Win32::Foundation::{BOOL, FALSE, HWND, TRUE};
 use windows::Win32::Graphics::Dwm::{
-    DwmSetWindowAttribute, DWMSBT_NONE, DWMWCP_ROUND, DWMWA_SYSTEMBACKDROP_TYPE,
-    DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE,
-    DWM_WINDOW_CORNER_PREFERENCE,
+    DwmFlush, DwmSetWindowAttribute, DWMSBT_NONE, DWMWCP_ROUND, DWMWA_SYSTEMBACKDROP_TYPE,
+    DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWM_WINDOW_CORNER_PREFERENCE,
+    DWMWINDOWATTRIBUTE,
 };
 use windows::Win32::Graphics::Gdi::{RedrawWindow, RDW_ERASE, RDW_FRAME, RDW_INVALIDATE};
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+use windows::Win32::UI::WindowsAndMessaging::{
+    SetWindowPos, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+};
 
 use crate::config::BackdropMode;
 use crate::error::{MurupError, Result};
@@ -71,37 +74,36 @@ pub fn hwnd_from_slint_window(window: &slint::Window) -> Result<HWND> {
     }
 }
 
-/// Applies initial DWM frame setup, rounded corners, and backdrop/theme styling.
-pub fn apply_window_appearance(hwnd: HWND, backdrop: BackdropMode, dark: bool) -> Result<()> {
+// SAFETY: Caller must guarantee `hwnd` is a valid non-null `HWND` and `val` matches `attr`.
+unsafe fn set_dwm_attr<T>(
+    hwnd: HWND,
+    attr: DWMWINDOWATTRIBUTE,
+    val: &T,
+) -> windows::core::Result<()> {
+    // SAFETY: Caller guarantees `hwnd` is valid and `val` matches `attr`'s expected ABI size.
+    unsafe { DwmSetWindowAttribute(hwnd, attr, (val as *const T).cast(), size_of::<T>() as u32) }
+}
+
+/// Strips native caption chrome, binds embedded icons, and enables native rounded corners.
+pub fn prepare_window_chrome(hwnd: HWND) -> Result<()> {
     if hwnd.0.is_null() {
         return Err(MurupError::Win32 {
-            context: "apply_window_appearance",
+            context: "prepare_window_chrome",
             detail: "HWND is null".into(),
         });
     }
 
     crate::dwm::drag::strip_caption_buttons(hwnd);
     crate::dwm::drag::apply_window_icons(hwnd);
-    let _ = extend_frame_into_client_area(hwnd);
 
     let corner: DWM_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND;
-    // SAFETY: `hwnd` is non-null and `corner` is a valid stack-allocated DWM_WINDOW_CORNER_PREFERENCE.
-    let corner_res = unsafe {
-        DwmSetWindowAttribute(
-            hwnd,
-            DWMWA_WINDOW_CORNER_PREFERENCE,
-            (&corner as *const DWM_WINDOW_CORNER_PREFERENCE).cast(),
-            size_of::<DWM_WINDOW_CORNER_PREFERENCE>() as u32,
-        )
-    };
+    // SAFETY: `hwnd` is non-null and `corner` is a valid stack-allocated `DWM_WINDOW_CORNER_PREFERENCE`.
+    let corner_res = unsafe { set_dwm_attr(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &corner) };
     DWM_ROUNDED_CORNERS_SUPPORTED.store(corner_res.is_ok(), Ordering::Relaxed);
-
-    update_window_appearance(hwnd, backdrop, dark)?;
-    erase_redirection_bitmap(hwnd);
     Ok(())
 }
 
-/// Re-applies frame extension and DWM backdrop after `SW_HIDE` -> `SW_SHOW` unmapping.
+/// Applies or restores extended DWM frame, Acrylic/Mica Alt backdrop, and composition flush.
 pub fn restore_window_backdrop(hwnd: HWND, backdrop: BackdropMode, dark: bool) -> Result<()> {
     if hwnd.0.is_null() {
         return Err(MurupError::Win32 {
@@ -109,25 +111,37 @@ pub fn restore_window_backdrop(hwnd: HWND, backdrop: BackdropMode, dark: bool) -
             detail: "HWND is null".into(),
         });
     }
+    commit_backdrop_and_frame(hwnd, backdrop, dark)
+}
 
+fn commit_backdrop_and_frame(hwnd: HWND, backdrop: BackdropMode, dark: bool) -> Result<()> {
     crate::dwm::drag::strip_caption_buttons(hwnd);
     let _ = extend_frame_into_client_area(hwnd);
 
     if backdrop == BackdropMode::Acrylic && SYSTEM_BACKDROP_SUPPORTED.load(Ordering::Relaxed) {
         let none_val: i32 = DWMSBT_NONE.0;
         // SAFETY: `hwnd` is non-null and `none_val` is a valid stack-allocated `i32` (`DWMSBT_NONE`).
-        let _ = unsafe {
-            DwmSetWindowAttribute(
-                hwnd,
-                DWMWA_SYSTEMBACKDROP_TYPE,
-                (&none_val as *const i32).cast(),
-                size_of::<i32>() as u32,
-            )
-        };
+        let _ = unsafe { set_dwm_attr(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, &none_val) };
     }
 
     update_window_appearance(hwnd, backdrop, dark)?;
+
+    // SAFETY: `hwnd` is non-null; `SWP_FRAMECHANGED` forces DWM to recompute the extended
+    // frame and backdrop material without moving, resizing, or changing window z-order/focus.
+    let _ = unsafe {
+        SetWindowPos(
+            hwnd,
+            HWND::default(),
+            0,
+            0,
+            0,
+            0,
+            SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+        )
+    };
     erase_redirection_bitmap(hwnd);
+    // SAFETY: `DwmFlush` synchronizes the DWM composition batch for the current desktop session.
+    let _ = unsafe { DwmFlush() };
     Ok(())
 }
 
@@ -156,14 +170,7 @@ pub fn update_window_appearance_delta(
     if dark_changed {
         let dark_flag: BOOL = if dark { TRUE } else { FALSE };
         // SAFETY: `hwnd` is non-null and `dark_flag` is a valid stack-allocated BOOL.
-        let _ = unsafe {
-            DwmSetWindowAttribute(
-                hwnd,
-                DWMWA_USE_IMMERSIVE_DARK_MODE,
-                (&dark_flag as *const BOOL).cast(),
-                size_of::<BOOL>() as u32,
-            )
-        };
+        let _ = unsafe { set_dwm_attr(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark_flag) };
     }
 
     if backdrop_changed {
@@ -172,14 +179,7 @@ pub fn update_window_appearance_delta(
             BackdropMode::MicaAlt => DWM_BACKDROP_MICA_ALT,
         };
         // SAFETY: `hwnd` is non-null and `backdrop_val` is a valid stack-allocated i32.
-        let backdrop_res = unsafe {
-            DwmSetWindowAttribute(
-                hwnd,
-                DWMWA_SYSTEMBACKDROP_TYPE,
-                (&backdrop_val as *const i32).cast(),
-                size_of::<i32>() as u32,
-            )
-        };
+        let backdrop_res = unsafe { set_dwm_attr(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, &backdrop_val) };
         let supported = backdrop_res.is_ok();
         SYSTEM_BACKDROP_SUPPORTED.store(supported, Ordering::Relaxed);
         if !supported {

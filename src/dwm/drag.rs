@@ -1,15 +1,18 @@
 use windows::core::PCWSTR;
-use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Graphics::Gdi::{FillRect, GetStockObject, BLACK_BRUSH, HBRUSH, HDC};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::Input::KeyboardAndMouse::{IsWindowEnabled, ReleaseCapture};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    IsWindowEnabled, ReleaseCapture, SetActiveWindow,
+};
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetWindowLongPtrW, LoadImageW, PostMessageW, SendMessageW, SetForegroundWindow,
-    SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, GWL_STYLE, HTCAPTION, ICON_BIG, ICON_SMALL,
-    IMAGE_ICON, LR_DEFAULTCOLOR, LR_SHARED, STYLESTRUCT, SWP_FRAMECHANGED, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WM_LBUTTONUP, WM_NCDESTROY, WM_NCLBUTTONDOWN,
-    WM_SETICON, WM_STYLECHANGING, WS_CAPTION, WS_EX_NOACTIVATE, WS_EX_TRANSPARENT,
-    WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_SYSMENU,
+    BringWindowToTop, GetClientRect, GetWindowLongPtrW, LoadImageW, PostMessageW, SendMessageW,
+    SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, GWL_STYLE, HTCAPTION,
+    ICON_BIG, ICON_SMALL, IMAGE_ICON, LR_DEFAULTCOLOR, LR_SHARED, STYLESTRUCT, SWP_FRAMECHANGED,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WM_ERASEBKGND, WM_LBUTTONUP,
+    WM_NCDESTROY, WM_NCLBUTTONDOWN, WM_SETICON, WM_STYLECHANGING, WS_CAPTION, WS_EX_NOACTIVATE,
+    WS_EX_TRANSPARENT, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_SYSMENU,
 };
 
 use crate::error::{MurupError, Result};
@@ -41,8 +44,10 @@ pub fn ensure_interactive_window(hwnd: HWND) -> Result<()> {
             let _ = SetWindowLongPtrW(hwnd, GWL_EXSTYLE, cleaned);
         }
 
+        let _ = BringWindowToTop(hwnd);
         // Ignore FALSE if Windows denies foreground stealing while another app is active.
         let _ = SetForegroundWindow(hwnd);
+        let _ = SetActiveWindow(hwnd);
     }
 
     Ok(())
@@ -77,6 +82,8 @@ pub fn begin_window_drag(hwnd: HWND) -> Result<()> {
 }
 
 // SAFETY: Invoked by ComCtl32 subclass dispatch on the UI thread with a valid `hwnd`.
+// On `WM_ERASEBKGND`, `wparam` carries the Win32 `HDC` and `GetStockObject(BLACK_BRUSH)` returns a
+// system stock brush that must not be deleted, clearing the GDI redirection bitmap to `(0,0,0,0)`.
 // When `msg == WM_STYLECHANGING` and `wparam` selects `GWL_STYLE`, `lparam` points to a valid
 // Win32-provided `STYLESTRUCT` whose `styleNew` field is masked to keep native caption chrome off.
 // On `WM_NCDESTROY`, the subclass removes itself before forwarding to `DefSubclassProc`.
@@ -88,7 +95,16 @@ unsafe extern "system" fn caption_guard_proc(
     uid_subclass: usize,
     _dw_ref_data: usize,
 ) -> LRESULT {
-    if msg == WM_STYLECHANGING && wparam.0 == GWL_STYLE.0 as usize {
+    if msg == WM_ERASEBKGND {
+        let hdc = HDC(wparam.0 as *mut std::ffi::c_void);
+        if !hdc.0.is_null() {
+            let mut rect = RECT::default();
+            if GetClientRect(hwnd, &mut rect).is_ok() {
+                let _ = FillRect(hdc, &rect, HBRUSH(GetStockObject(BLACK_BRUSH).0));
+            }
+        }
+        return LRESULT(1);
+    } else if msg == WM_STYLECHANGING && wparam.0 == GWL_STYLE.0 as usize {
         let ss = lparam.0 as *mut STYLESTRUCT;
         if !ss.is_null() {
             (*ss).styleNew &= !CHROME_STYLE_MASK;

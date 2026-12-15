@@ -6,8 +6,8 @@ use slint::{ComponentHandle, Global, ModelRc, SharedString, VecModel};
 
 use crate::config::{BackdropMode, ThemeMode};
 use crate::dwm::{
-    apply_window_appearance, ensure_interactive_window, hwnd_from_slint_window,
-    position_bottom_right,
+    ensure_interactive_window, hwnd_from_slint_window, position_bottom_right,
+    prepare_window_chrome, restore_window_backdrop,
 };
 use crate::error::Result;
 use crate::ui::qr;
@@ -36,12 +36,15 @@ pub fn configure_native_window(
     default_w: i32,
     default_h: i32,
 ) -> Result<()> {
-    apply_window_appearance(hwnd, backdrop, dark)?;
+    prepare_window_chrome(hwnd)?;
     let size = slint_win.size();
     let w = if size.width > 0 { size.width as i32 } else { default_w };
     let h = if size.height > 0 { size.height as i32 } else { default_h };
     position_bottom_right(hwnd, w, h)?;
-    ensure_interactive_window(hwnd)
+    ensure_interactive_window(hwnd)?;
+    restore_window_backdrop(hwnd, backdrop, dark)?;
+    slint_win.request_redraw();
+    Ok(())
 }
 
 /// Registers a winit event hook so DWM framing & caption stripping run the instant `HWND` exists.
