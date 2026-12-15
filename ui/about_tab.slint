@@ -17,7 +17,7 @@ component MiniHeart inherits Path {
     height: root.width;
     x: root.origin-x + root.dx * ease + 4px * sin(age * 360deg) - root.width / 2;
     y: root.origin-y - root.rise * ease - root.height / 2;
-    opacity: root.life > 0.8 ? (1.0 - root.life) * 5.0 : root.life / 0.8;
+    opacity: root.life > 0.92 ? (1.0 - root.life) / 0.08 : root.life / 0.92;
     viewbox-width: 24;
     viewbox-height: 24;
     fill: root.tint;
@@ -112,6 +112,25 @@ export component AboutTab inherits Rectangle {
                     heart-btn := Rectangle {
                         width: 24px; height: 24px;
                         property <float> scale-boost: 1.0 + 0.38 * sin(root.heart-pop * 180deg);
+
+                        // Floating 8-Heart Particle Pool (anchored at exact heart center)
+                        Rectangle {
+                            z: 90;
+                            width: 0px;
+                            height: 0px;
+                            x: parent.width / 2;
+                            y: parent.height / 2;
+
+                            MiniHeart { life: root.p0; dx: -26px; rise: 64px; base-size: 12px; tint: #ff4d6d; }
+                            MiniHeart { life: root.p1; dx: 24px;  rise: 70px; base-size: 11px; tint: #ff7a1a; }
+                            MiniHeart { life: root.p2; dx: -10px; rise: 80px; base-size: 13px; tint: #ef4444; }
+                            MiniHeart { life: root.p3; dx: 34px;  rise: 56px; base-size: 10px; tint: #fb7185; }
+                            MiniHeart { life: root.p4; dx: -36px; rise: 54px; base-size: 10px; tint: #f43f5e; }
+                            MiniHeart { life: root.p5; dx: 12px;  rise: 78px; base-size: 12px; tint: #ff4d6d; }
+                            MiniHeart { life: root.p6; dx: -18px; rise: 68px; base-size: 11px; tint: #ff7a1a; }
+                            MiniHeart { life: root.p7; dx: 28px;  rise: 62px; base-size: 13px; tint: #ef4444; }
+                        }
+
                         Path {
                             width: 16px * parent.scale-boost;
                             height: 16px * parent.scale-boost;
@@ -189,23 +208,5 @@ export component AboutTab inherits Rectangle {
                 vertical-alignment: center;
             }
         }
-    }
-
-    // Floating 8-Heart Particle Pool (anchored above the main heart)
-    Rectangle {
-        z: 90;
-        width: 0px;
-        height: 0px;
-        x: parent.width / 2 - 42px;
-        y: 162px;
-
-        MiniHeart { life: root.p0; dx: -26px; rise: 64px; base-size: 12px; tint: #ff4d6d; }
-        MiniHeart { life: root.p1; dx: 24px;  rise: 70px; base-size: 11px; tint: #ff7a1a; }
-        MiniHeart { life: root.p2; dx: -10px; rise: 80px; base-size: 13px; tint: #ef4444; }
-        MiniHeart { life: root.p3; dx: 34px;  rise: 56px; base-size: 10px; tint: #fb7185; }
-        MiniHeart { life: root.p4; dx: -36px; rise: 54px; base-size: 10px; tint: #f43f5e; }
-        MiniHeart { life: root.p5; dx: 12px;  rise: 78px; base-size: 12px; tint: #ff4d6d; }
-        MiniHeart { life: root.p6; dx: -18px; rise: 68px; base-size: 11px; tint: #ff7a1a; }
-        MiniHeart { life: root.p7; dx: 28px;  rise: 62px; base-size: 13px; tint: #ef4444; }
     }
 }
