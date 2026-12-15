@@ -16,7 +16,8 @@ const RUN_VALUE_NAME: &str = "Murup";
 pub enum BackdropMode {
     #[default]
     Acrylic,
-    Mica,
+    #[serde(alias = "mica")]
+    MicaAlt,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]

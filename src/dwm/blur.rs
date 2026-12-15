@@ -18,7 +18,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use crate::config::BackdropMode;
 use crate::error::{MurupError, Result};
 
-const DWM_BACKDROP_MICA: i32 = 2;
+const DWM_BACKDROP_MICA_ALT: i32 = 4;
 const DWM_BACKDROP_ACRYLIC: i32 = 3;
 const WCA_ACCENT_POLICY: u32 = 19;
 const ACCENT_ENABLE_ACRYLICBLURBEHIND: u32 = 4;
@@ -114,7 +114,7 @@ pub fn update_window_appearance(hwnd: HWND, backdrop: BackdropMode, dark: bool) 
 
     let backdrop_val = match backdrop {
         BackdropMode::Acrylic => DWM_BACKDROP_ACRYLIC,
-        BackdropMode::Mica => DWM_BACKDROP_MICA,
+        BackdropMode::MicaAlt => DWM_BACKDROP_MICA_ALT,
     };
     // SAFETY: `hwnd` is non-null and `backdrop_val` is a valid stack-allocated i32.
     let backdrop_res = unsafe {
@@ -219,7 +219,7 @@ fn apply_win10_acrylic_fallback(hwnd: HWND, dark: bool) {
         let mut policy = AccentPolicy {
             accent_state: ACCENT_ENABLE_ACRYLICBLURBEHIND,
             accent_flags: 2,
-            gradient_color: if dark { 0xCC16_161C } else { 0xCCF2_F2F7 },
+            gradient_color: if dark { 0x4816_161C } else { 0x55F2_F2F7 },
             animation_id: 0,
         };
         let mut data = WindowCompositionAttribData {
