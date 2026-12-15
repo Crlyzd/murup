@@ -1,8 +1,47 @@
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
-use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, HTCAPTION, WM_NCLBUTTONDOWN};
+use windows::core::PCWSTR;
+use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, WPARAM};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::Input::KeyboardAndMouse::{IsWindowEnabled, ReleaseCapture};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetWindowLongPtrW, LoadImageW, PostMessageW, SendMessageW, SetForegroundWindow,
+    SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, GWL_STYLE, HTCAPTION, ICON_BIG, ICON_SMALL,
+    IMAGE_ICON, LR_DEFAULTCOLOR, LR_SHARED, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SWP_NOZORDER, WM_LBUTTONUP, WM_NCLBUTTONDOWN, WM_SETICON, WS_CAPTION,
+    WS_EX_NOACTIVATE, WS_EX_TRANSPARENT, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_SYSMENU,
+};
 
 use crate::error::{MurupError, Result};
+
+/// Ensures the flyout `HWND` is interactive (no click-through/no-activate flags) and focused.
+pub fn ensure_interactive_window(hwnd: HWND) -> Result<()> {
+    if hwnd.0.is_null() {
+        return Err(MurupError::Win32 {
+            context: "ensure_interactive_window",
+            detail: "HWND is null".into(),
+        });
+    }
+
+    // SAFETY: `hwnd` is non-null; querying and clearing extended window styles and
+    // requesting foreground focus are standard Win32 operations on an owned window.
+    unsafe {
+        if !IsWindowEnabled(hwnd).as_bool() {
+            #[cfg(debug_assertions)]
+            eprintln!("[murup] warning: flyout HWND is disabled");
+        }
+
+        let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        let blocked = (WS_EX_TRANSPARENT.0 | WS_EX_NOACTIVATE.0) as isize;
+        if (ex_style & blocked) != 0 {
+            let cleaned = ex_style & !blocked;
+            let _ = SetWindowLongPtrW(hwnd, GWL_EXSTYLE, cleaned);
+        }
+
+        // Ignore FALSE if Windows denies foreground stealing while another app is active.
+        let _ = SetForegroundWindow(hwnd);
+    }
+
+    Ok(())
+}
 
 /// Initiates native Win32 caption dragging from a borderless Slint titlebar.
 pub fn begin_window_drag(hwnd: HWND) -> Result<()> {
@@ -14,7 +53,10 @@ pub fn begin_window_drag(hwnd: HWND) -> Result<()> {
     }
 
     // SAFETY: `hwnd` is non-null; ReleaseCapture drops any Slint mouse capture so
-    // the subsequent synchronous WM_NCLBUTTONDOWN(HTCAPTION) enters Windows drag loop.
+    // the subsequent synchronous WM_NCLBUTTONDOWN(HTCAPTION) enters Windows' modal drag loop.
+    // Because the drag loop consumes the hardware mouse-up event, posting a synthetic
+    // WM_LBUTTONUP after SendMessageW returns ensures winit/Slint receives the release
+    // and clears the titlebar TouchArea's pointer grab.
     unsafe {
         let _ = ReleaseCapture();
         SendMessageW(
@@ -23,7 +65,69 @@ pub fn begin_window_drag(hwnd: HWND) -> Result<()> {
             WPARAM(HTCAPTION as usize),
             LPARAM(0),
         );
+        let _ = PostMessageW(hwnd, WM_LBUTTONUP, WPARAM(0), LPARAM(0));
     }
 
     Ok(())
+}
+
+/// Strips native caption and min/max/close styles so DWM does not draw duplicate buttons.
+pub fn strip_caption_buttons(hwnd: HWND) {
+    if hwnd.0.is_null() {
+        return;
+    }
+
+    // SAFETY: `hwnd` is non-null; stripping standard frame styles and notifying DWM via
+    // SetWindowPos(SWP_FRAMECHANGED) is a standard Win32 operation on an owned window.
+    unsafe {
+        let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        let chrome_mask =
+            (WS_CAPTION.0 | WS_SYSMENU.0 | WS_MINIMIZEBOX.0 | WS_MAXIMIZEBOX.0) as isize;
+        if (style & chrome_mask) != 0 {
+            let _ = SetWindowLongPtrW(hwnd, GWL_STYLE, style & !chrome_mask);
+            let _ = SetWindowPos(
+                hwnd,
+                HWND::default(),
+                0,
+                0,
+                0,
+                0,
+                SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+            );
+        }
+    }
+}
+
+/// Binds the embedded executable icon resource (ID 1) to the window's small and big icons.
+pub fn apply_window_icons(hwnd: HWND) {
+    if hwnd.0.is_null() {
+        return;
+    }
+
+    // SAFETY: `hwnd` is non-null; `GetModuleHandleW(None)` returns the current exe module and
+    // `LR_SHARED` ensures Windows caches and owns the loaded icon handles without leaking.
+    unsafe {
+        let Ok(hmod) = GetModuleHandleW(None) else {
+            return;
+        };
+        let hinst: HINSTANCE = hmod.into();
+        let flags = LR_DEFAULTCOLOR | LR_SHARED;
+        let icon_res = PCWSTR(std::ptr::without_provenance::<u16>(1));
+        if let Ok(small) = LoadImageW(Some(&hinst), icon_res, IMAGE_ICON, 16, 16, flags) {
+            let _ = SendMessageW(
+                hwnd,
+                WM_SETICON,
+                WPARAM(ICON_SMALL as usize),
+                LPARAM(small.0 as isize),
+            );
+        }
+        if let Ok(big) = LoadImageW(Some(&hinst), icon_res, IMAGE_ICON, 32, 32, flags) {
+            let _ = SendMessageW(
+                hwnd,
+                WM_SETICON,
+                WPARAM(ICON_BIG as usize),
+                LPARAM(big.0 as isize),
+            );
+        }
+    }
 }

@@ -74,6 +74,8 @@ pub fn apply_window_appearance(hwnd: HWND, backdrop: BackdropMode, dark: bool) -
         });
     }
 
+    crate::dwm::drag::strip_caption_buttons(hwnd);
+    crate::dwm::drag::apply_window_icons(hwnd);
     let _ = extend_frame_into_client_area(hwnd);
 
     let corner: DWM_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND;
