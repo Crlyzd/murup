@@ -56,4 +56,35 @@
   - `.\build.ps1 -Check -NoPause`: **14 passed, 0 failed** (`cargo test`), `cargo clippy --all-targets -- -D warnings` clean, `<= 250`-line ceiling and zero `.unwrap()`/`.expect()` audit passed.
   - `unsafe` audit: Verified all `unsafe` blocks in `src/dwm/drag.rs` (4 blocks: `ensure_interactive_window`, `begin_window_drag`, `strip_caption_buttons`, `apply_window_icons`) and `src/dwm/blur.rs` (7 blocks) have accurate `// SAFETY:` comments.
 
+## Session 5 — 2026-12-15: Cross-PC Build Portability, `sccache` Integration & Home PC Toolchain Audit
+- **Context & `sccache` / `yoke-derive` Diagnosis**:
+  - `D:\BuildTools\Rust\.cargo\config.toml` configures `rustc-wrapper = "sccache"` (`0.10.0`, `SCCACHE_DIR = "D:\\BuildTools\\Rust\\sccache"`, `SCCACHE_CACHE_SIZE = "10G"`, `SCCACHE_SERVER_PORT = "35422"`), while `Cargo.lock` includes `yoke-derive 0.8.4` (proc-macro dependency). Added `-NoSccache` bypass in `build.ps1` (`--config 'build.rustc-wrapper=\"\"'` + clearing `$env:RUSTC_WRAPPER`) so builds can isolate or bypass `sccache` cleanly when wrapper/proc-macro compilation issues occur (`sccache --show-stats` recorded `4` prior compilation failures).
+- **Cross-PC Portability Updates (`build.ps1`, `build.rs`)**:
+  - **[build.ps1](build.ps1)** (244 lines, 0 PowerShell parse errors): When `D:\BuildTools\Rust\.cargo` exists, sets `CARGO_HOME`, `RUSTUP_HOME`, `SCCACHE_DIR`, and `SCCACHE_SERVER_PORT = "35422"`, redirects `TEMP`/`TMP` to `D:\BuildTools\Rust\.tmp` if not on `D:\`, and prepends/deduplicates `D:\BuildTools\Rust\.cargo\bin` at the front of `PATH`. Added `Invoke-Cargo` helper and `-NoSccache` switch while leaving non-`D:\BuildTools` machines unaffected.
+  - **[build.rs](build.rs)** (190 lines): Extended `find_rc_exe` with `WindowsSdkVerBinPath` and `WindowsSdkDir` probing (`find_rc_in_kits_bin`) ahead of the `ProgramFiles(x86)\Windows Kits\10\bin` fallback and `PATH` lookup (`which_rc`) for cross-PC Windows SDK discovery.
+- **Home PC `C:` -> `D:\BuildTools` Toolchain & Cache Audit**:
+  - Verified stale `C:\Users\kalek` paths do not exist (`Exists=False`): `.cargo`, `AppData\Local\Programs\Python`, `.android`, `.nuget`, `AppData\Local\Android`, `AppData\Local\uv`, `AppData\Local\npm-cache`, `.keras`, `.matplotlib`.
+  - Verified User env vars (`CARGO_HOME`, `RUSTUP_HOME`, `SCCACHE_DIR`, `SCCACHE_SERVER_PORT=35422`).
+  - Reconstructed fresh `User + Machine` `PATH` and tested `where.exe`:
+    - `cargo`, `rustc`, `rustup`, `sccache` -> `D:\BuildTools\Rust\.cargo\bin\*.exe` (0 `C:\` matches).
+    - `java` -> `D:\BuildTools\Java\jdk-21.0.13.21-hotspot\bin\java.exe` (0 `C:\` matches).
+    - `python` -> Reordered User `Path` so `D:\BuildTools\Python\Python310` and `Scripts` precede `C:\Users\kalek\AppData\Local\Microsoft\WindowsApps`; `where.exe python` now resolves `D:\BuildTools\Python\Python310\python.exe` first (followed only by the Windows built-in `WindowsApps\python.exe` Store alias).
+- **QA & Verification Results**:
+  - PowerShell syntax check (`Parser::ParseFile` on `build.ps1`): **244 lines**, **0 parse errors**.
+  - Line-ceiling & zero-`unwrap`/`expect` audit: All **28** `.rs`/`.slint` files (`build.rs` + `src/` + `ui/`) are `<= 250` lines (max: `ui/setelan_tab.slint` at 250, `src/ui/mod.rs` at 249, `build.rs` at 190); **0** `.unwrap()`/`.expect()` calls across all **23** `.rs` files.
+  - `.\build.ps1 -Check -NoPause` (default `sccache` enabled): **14 passed, 0 failed** (`cargo test`), `cargo clippy --all-targets -- -D warnings` clean, governance audit passed.
+  - `.\build.ps1 -Check -NoSccache -NoPause`: **14 passed, 0 failed** (`cargo test`), `cargo clippy --all-targets -- -D warnings` clean, governance audit passed.
+  - `sccache --show-stats` (`SCCACHE_SERVER_PORT=35422`): `sccache 0.10.0` responding at `D:\BuildTools\Rust\sccache` (`777` compile requests, `41` cache hits, `594` cache misses, `6.46 %` hit rate, `8 GiB / 10 GiB` cache size).
+
+## Session 6 — 2026-12-15: Settings Dropdown Redesign, About Heart-Sprout Fix & QA Audit
+- **Settings Layout & Dropdown Redesign ([ui/settings_rows.slint](ui/settings_rows.slint), [ui/setelan_tab.slint](ui/setelan_tab.slint), [ui/theme.slint](ui/theme.slint))**:
+  - Extracted reusable `MurupDivider`, `MurupToggleRow`, and `MurupSelectRow` primitives into `ui/settings_rows.slint` (100 lines), consolidating Settings into 3 grouped `MurupCard` sections (`c-network`, `c-behavior`, `c-appearance`) in `ui/setelan_tab.slint` (206 lines, down from 250).
+  - Updated `MurupSelect` chevron `y` in `ui/theme.slint` (236 lines) to `(parent.height - self.height) / 2` for vertical centering across `30px` row triggers and `32px` standalone selects.
+  - Right-aligned `MurupDropdownPopup` (`z: 100`, above `z: 50` dismiss `TouchArea`) using `c-*` + `r-*` + `trigger-y` + `trigger-height` coordinates (downward for Adapter/Medium/Timeout, upward for Language; `280px` popup width for Adapter and `156px` for others).
+- **About Tab Heart-Sprout Origin Fix ([ui/about_tab.slint](ui/about_tab.slint))**:
+  - Relocated the 8-particle `MiniHeart` pool inside `heart-btn` at `(parent.width / 2, parent.height / 2)` (`z: 90`) so particles emit from the exact geometric center of the vector heart regardless of i18n text width or card wrapping, and tightened the fade-in window (`life > 0.92`) for snappier appearance.
+- **QA & Governance Audit Results**:
+  - **Line-ceiling audit**: All **29** `.rs` and `.slint` files (`build.rs` + `src/` + `ui/`) satisfy the `<= 250`-line hard ceiling (max: `src/ui/mod.rs` at 249; touched/created UI files: `ui/theme.slint` 236, `ui/about_tab.slint` 212, `ui/setelan_tab.slint` 206, `ui/settings_rows.slint` 100).
+  - **Code safety audit**: **0** `.unwrap()`/`.expect()` calls in production `.rs` code; all `unsafe` blocks have explicit `// SAFETY:` comments. No temporary planning notes in `d:\murup` (noted empty untracked directory `d:\murup\35422`).
+  - `.\build.ps1 -Check -NoPause`: **14 passed, 0 failed** (`cargo test`), `cargo clippy --all-targets -- -D warnings` clean, and line-count/unwrap governance audit passed.
 
