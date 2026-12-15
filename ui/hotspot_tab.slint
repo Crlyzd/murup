@@ -56,14 +56,15 @@ export component HotspotTab inherits VerticalLayout {
 
                 HorizontalLayout {
                     height: 26px;
-                    spacing: 8px;
+                    spacing: 6px;
                     Text {
                         text: strings.identity-title; color: MurupTheme.text-primary;
                         font-size: 13px; font-weight: 700; vertical-alignment: center;
                         horizontal-stretch: 1; overflow: elide;
                     }
+                    if root.editing : MurupPillButton { width: 58px; height: 24px; label: strings.cancel-label; active: false; clicked => { root.editing = false; } }
                     MurupPillButton {
-                        width: 66px; height: 24px;
+                        width: root.editing ? 56px : 66px; height: 24px;
                         label: root.editing ? strings.save-label : strings.edit-label;
                         active: root.editing;
                         clicked => {

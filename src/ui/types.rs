@@ -65,6 +65,7 @@ pub fn to_ui_strings(t: Translations) -> UiStrings {
         identity_title: t.identity_title.into(),
         edit_label: t.edit_label.into(),
         save_label: t.save_label.into(),
+        cancel_label: t.cancel_label.into(),
         password_label: t.password_label.into(),
         band_label: t.band_label.into(),
         scan_qr_label: t.scan_qr_label.into(),

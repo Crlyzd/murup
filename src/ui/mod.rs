@@ -32,14 +32,9 @@ pub struct UiController {
 impl UiController {
     /// Instantiates the Slint flyout window (initially hidden) with English defaults.
     pub fn new() -> Result<Self> {
-        let window =
-            MainWindow::new().map_err(|e| MurupError::Ui(format!("Slint init failed: {e}")))?;
+        let window = MainWindow::new().map_err(|e| MurupError::Ui(format!("Slint init failed: {e}")))?;
         let controller = Self {
-            window,
-            positioned: false,
-            visible: false,
-            last_qr_creds: None,
-            last_snapshot: None,
+            window, positioned: false, visible: false, last_qr_creds: None, last_snapshot: None,
         };
         controller.apply_strings(Language::En);
         Ok(controller)
@@ -54,9 +49,15 @@ impl UiController {
         self.window.set_strings(to_ui_strings(lang.strings()));
     }
 
+    fn sync_theme(&self, backdrop: BackdropMode, dark: bool) {
+        let theme = MurupTheme::get(&self.window);
+        theme.set_is_dark(dark);
+        theme.set_is_acrylic(backdrop == BackdropMode::Acrylic);
+    }
+
     /// Applies the current DWM backdrop and Slint theme palette.
     pub fn refresh_appearance(&self, backdrop: BackdropMode, dark: bool) -> Result<()> {
-        MurupTheme::get(&self.window).set_is_dark(dark);
+        self.sync_theme(backdrop, dark);
         let hwnd = hwnd_from_slint_window(self.window.window())?;
         update_window_appearance(hwnd, backdrop, dark)
     }
@@ -83,10 +84,8 @@ impl UiController {
 
     /// Shows the frosted flyout window and positions it bottom-right on first display.
     pub fn show_flyout(&mut self, backdrop: BackdropMode, dark: bool) -> Result<()> {
-        MurupTheme::get(&self.window).set_is_dark(dark);
-        self.window
-            .show()
-            .map_err(|e| MurupError::Ui(format!("failed showing window: {e}")))?;
+        self.sync_theme(backdrop, dark);
+        self.window.show().map_err(|e| MurupError::Ui(format!("failed showing window: {e}")))?;
         self.visible = true;
 
         if !self.positioned {
@@ -100,9 +99,7 @@ impl UiController {
 
     /// Hides the flyout window back to the system tray without terminating the process.
     pub fn hide_flyout(&mut self) -> Result<()> {
-        self.window
-            .hide()
-            .map_err(|e| MurupError::Ui(format!("failed hiding window: {e}")))?;
+        self.window.hide().map_err(|e| MurupError::Ui(format!("failed hiding window: {e}")))?;
         self.visible = false;
         Ok(())
     }
@@ -147,12 +144,11 @@ impl UiController {
         set_if_changed!(auto_start, set_auto_start, snap.auto_start);
         set_if_changed!(timeout_index, set_timeout_index, snap.timeout_index);
         if prev.is_none_or(|p| p.backdrop != snap.backdrop) {
-            let idx = if snap.backdrop == BackdropMode::Mica { 1 } else { 0 };
-            self.window.set_backdrop_index(idx);
+            self.window.set_backdrop_index(if snap.backdrop == BackdropMode::MicaAlt { 1 } else { 0 });
         }
         set_if_changed!(language, set_language_index, snap.language.to_index() as i32);
-        if prev.is_none_or(|p| p.theme != snap.theme) {
-            MurupTheme::get(&self.window).set_is_dark(snap.theme == ThemeMode::Dark);
+        if prev.is_none_or(|p| p.backdrop != snap.backdrop || p.theme != snap.theme) {
+            self.sync_theme(snap.backdrop, snap.theme == ThemeMode::Dark);
         }
 
         let creds = (snap.ssid.clone(), snap.password.clone());
@@ -231,7 +227,7 @@ impl UiController {
 
         let a = on_action.clone();
         self.window.on_select_backdrop(move |i| {
-            let mode = if i == 1 { BackdropMode::Mica } else { BackdropMode::Acrylic };
+            let mode = if i == 1 { BackdropMode::MicaAlt } else { BackdropMode::Acrylic };
             a(UiAction::SelectBackdrop(mode));
         });
 

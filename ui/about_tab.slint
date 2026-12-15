@@ -73,17 +73,14 @@ export component AboutTab inherits Rectangle {
                     text: "Murup"; color: MurupTheme.text-primary;
                     font-size: 16px; font-weight: 700; vertical-alignment: center;
                 }
-                VerticalLayout {
-                    alignment: center;
-                    Rectangle {
-                        width: 84px; height: 20px; border-radius: 10px;
-                        background: MurupTheme.input-bg; border-width: 1px; border-color: MurupTheme.card-border;
-                        Text {
-                            width: parent.width; height: parent.height;
-                            text: "v0.1.0 (x64)"; color: MurupTheme.text-primary;
-                            font-size: 10.5px; font-weight: 600; letter-spacing: 0.3px;
-                            horizontal-alignment: center; vertical-alignment: center;
-                        }
+                Rectangle {
+                    y: 3px; width: 84px; height: 20px; border-radius: 10px;
+                    background: MurupTheme.input-bg; border-width: 1px; border-color: MurupTheme.card-border;
+                    Text {
+                        width: parent.width; height: parent.height;
+                        text: "v0.1.0 (x64)"; color: MurupTheme.text-primary;
+                        font-size: 10.5px; font-weight: 600; letter-spacing: 0.3px;
+                        horizontal-alignment: center; vertical-alignment: center;
                     }
                 }
             }
@@ -219,7 +216,7 @@ export component AboutTab inherits Rectangle {
                     commands: "M12 2.7 C15.8 6.5 18.5 9.6 18.5 13.5 C18.5 17.1 15.6 20 12 20 C8.4 20 5.5 17.1 5.5 13.5 C5.5 9.6 8.2 6.5 12 2.7 Z";
                 }
                 Text {
-                    text: root.backdrop-index == 1 ? "DWM Mica" : "DWM Acrylic"; color: MurupTheme.text-muted;
+                    text: root.backdrop-index == 1 ? "DWM Mica Alt" : "DWM Acrylic"; color: MurupTheme.text-muted;
                     font-family: "Consolas"; font-size: 10.5px; vertical-alignment: center;
                 }
             }

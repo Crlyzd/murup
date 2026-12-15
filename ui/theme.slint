@@ -9,6 +9,7 @@ export struct UiStrings {
     identity-title: string,
     edit-label: string,
     save-label: string,
+    cancel-label: string,
     password-label: string,
     band-label: string,
     scan-qr-label: string,
@@ -50,12 +51,13 @@ export struct ClientRow {
 
 export global MurupTheme {
     in-out property <bool> is-dark: true;
+    in-out property <bool> is-acrylic: true;
 
-    out property <color> window-tint: is-dark ? #11131998 : #f4f6fbc6;
-    out property <color> window-border: is-dark ? #ffffff22 : #0f172a1c;
-    out property <color> card-bg: is-dark ? #1b1e289e : #ffffffc2;
-    out property <color> card-border: is-dark ? #ffffff18 : #0f172a16;
-    out property <color> input-bg: is-dark ? #0e1016b8 : #eef1f7e0;
+    out property <color> window-tint: is-acrylic ? (is-dark ? #1113192e : #f4f6fb38) : (is-dark ? #11131942 : #f4f6fb58);
+    out property <color> window-border: is-acrylic ? (is-dark ? #ffffff2a : #0f172a24) : (is-dark ? #ffffff24 : #0f172a20);
+    out property <color> card-bg: is-acrylic ? (is-dark ? #1b1e2848 : #ffffff52) : (is-dark ? #1b1e2858 : #ffffff6c);
+    out property <color> card-border: is-acrylic ? (is-dark ? #ffffff22 : #0f172a20) : (is-dark ? #ffffff1c : #0f172a1a);
+    out property <color> input-bg: is-acrylic ? (is-dark ? #0e101660 : #eef1f770) : (is-dark ? #0e101670 : #eef1f788);
     out property <color> dropdown-bg: is-dark ? #1c202b : #ffffff;
     out property <color> hover-bg: is-dark ? #ffffff14 : #0f172a0e;
     out property <color> text-primary: is-dark ? #f5f7fa : #0f172a;
