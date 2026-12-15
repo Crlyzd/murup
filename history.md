@@ -167,4 +167,15 @@
   - Dev Mode startup test (`.\build.ps1 -Dev -NoPause` with redirected stdin): Built and launched (`PID 27856`, `DEV_ALIVE=True`) without console-input errors.
   - `.\build.ps1 -Check -NoPause`: **14 passed, 0 failed** (`cargo test`), `cargo clippy --all-targets -- -D warnings` clean (`0` warnings/errors), and `[Check 3/3]` line-ceiling & zero-`unwrap`/`expect` audit passed.
 
+## Session 13 — 2026-12-15: About Footnote Processor Icon & Typography Crispness Fix
+- **Root Cause**:
+  - In `ui/about_tab.slint`, the `12×12px` CPU chip `Path` (`24×24` viewbox, pins at `9` and `15`) rasterized on half-pixel coordinates with `0.9px` effective stroke, visually merging the pins into the body.
+  - The `"Slint Native • Rust WinRT"` and `"DWM Mica Alt"`/`"DWM Acrylic"` labels used `font-family: "Consolas"; font-size: 10.5px;`, causing thin strokes (`DWM`, `Mica`, `Slint`) to smear/merge in Slint's `femtovg` renderer.
+- **Fixes Applied ([ui/about_tab.slint](ui/about_tab.slint))**:
+  - Replaced the chip `Path` with a `14×14px` pixel-grid-aligned `14×14` viewbox (`stroke-width: 1.1px`, `y: 4px`, `spacing: 3px`) and tightened the droplet `Path` to a `10×14px` (`10×14` viewbox, `stroke-width: 1.1px`, `y: 4px`, `spacing: 3px`) teardrop so both footnote icons align vertically with cap height and sit tightly beside their labels.
+  - Switched both footnote labels from `Consolas` `10.5px` to default UI sans at `font-size: 11px; font-weight: 500;`.
+  - Enlarged the interactive author heart from `14px` to `16px` inside `heart-btn` (`width: 16px`, row `spacing: 3px`) to tighten horizontal spacing with `made-with` / `made-by`.
+- **Verification**:
+  - `.\build.ps1 -Check -NoPause`: **14 passed, 0 failed** (`cargo test`), `cargo clippy --all-targets -- -D warnings` clean (`0` warnings/errors), and `[Check 3/3]` `<= 250`-line (`ui/about_tab.slint`: `225` lines) & zero-`unwrap`/`expect` audit passed.
+
 
