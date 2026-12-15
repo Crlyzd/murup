@@ -1,7 +1,7 @@
 use std::env;
 use std::error::Error;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -47,26 +47,45 @@ fn embed_windows_icon() -> Result<(), Box<dyn Error>> {
 }
 
 fn find_rc_exe(arch: &str) -> Option<PathBuf> {
-    let pf86 = env::var_os("ProgramFiles(x86)")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(r"C:\Program Files (x86)"));
-    let kits_bin = pf86.join("Windows Kits").join("10").join("bin");
-
-    if let Ok(entries) = fs::read_dir(&kits_bin) {
-        let mut versions: Vec<PathBuf> = entries
-            .filter_map(|e| e.ok().map(|entry| entry.path()))
-            .filter(|p| p.is_dir())
-            .collect();
-        versions.sort();
-        for ver_dir in versions.into_iter().rev() {
-            let candidate = ver_dir.join(arch).join("rc.exe");
+    if let Some(ver_bin) = env::var_os("WindowsSdkVerBinPath").filter(|v| !v.is_empty()) {
+        let base = PathBuf::from(ver_bin);
+        for candidate in [base.join(arch).join("rc.exe"), base.join("rc.exe")] {
             if candidate.is_file() {
                 return Some(candidate);
             }
         }
     }
 
+    if let Some(sdk_dir) = env::var_os("WindowsSdkDir").filter(|v| !v.is_empty()) {
+        let kits_bin = PathBuf::from(sdk_dir).join("bin");
+        if let Some(rc) = find_rc_in_kits_bin(&kits_bin, arch) {
+            return Some(rc);
+        }
+    }
+
+    let pf86 = env::var_os("ProgramFiles(x86)")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(r"C:\Program Files (x86)"));
+    let kits_bin = pf86.join("Windows Kits").join("10").join("bin");
+    if let Some(rc) = find_rc_in_kits_bin(&kits_bin, arch) {
+        return Some(rc);
+    }
+
     which_rc("rc.exe")
+}
+
+fn find_rc_in_kits_bin(kits_bin: &Path, arch: &str) -> Option<PathBuf> {
+    let entries = fs::read_dir(kits_bin).ok()?;
+    let mut versions: Vec<PathBuf> = entries
+        .filter_map(|e| e.ok().map(|entry| entry.path()))
+        .filter(|p| p.is_dir())
+        .collect();
+    versions.sort();
+    versions
+        .into_iter()
+        .rev()
+        .map(|ver_dir| ver_dir.join(arch).join("rc.exe"))
+        .find(|candidate| candidate.is_file())
 }
 
 fn which_rc(name: &str) -> Option<PathBuf> {

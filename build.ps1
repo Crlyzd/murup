@@ -5,7 +5,7 @@
 param(
     [switch]$Dev, [switch]$Live, [switch]$Check, [switch]$Build, [switch]$BuildX64, [switch]$BuildArm64,
     [switch]$BuildAll, [switch]$All, [switch]$Run, [switch]$Patch, [switch]$Minor, [switch]$Major,
-    [string]$TargetVersion, [string]$OutputDir = "release", [switch]$Clean, [switch]$NoPause, [switch]$Help
+    [string]$TargetVersion, [string]$OutputDir = "release", [switch]$Clean, [switch]$NoSccache, [switch]$NoPause, [switch]$Help
 )
 
 $ErrorActionPreference = "Stop"; $ProjectRoot = $PSScriptRoot; Set-Location $ProjectRoot
@@ -13,7 +13,17 @@ if (Test-Path "D:\BuildTools\Rust\.cargo") {
     if (-not $env:CARGO_HOME) { $env:CARGO_HOME = "D:\BuildTools\Rust\.cargo" }
     if (-not $env:RUSTUP_HOME) { $env:RUSTUP_HOME = "D:\BuildTools\Rust\.rustup" }
     if (-not $env:SCCACHE_DIR) { $env:SCCACHE_DIR = "D:\BuildTools\Rust\sccache" }
-    if ($env:PATH -notmatch "BuildTools") { $env:PATH = "D:\BuildTools\Rust\.cargo\bin;$env:PATH" }
+    if (-not $env:SCCACHE_SERVER_PORT) { $env:SCCACHE_SERVER_PORT = "35422" }
+    if ($env:TEMP -notmatch '^[Dd]:\\') {
+        $buildTmp = "D:\BuildTools\Rust\.tmp"
+        if (-not (Test-Path $buildTmp)) { New-Item -ItemType Directory -Path $buildTmp -Force | Out-Null }
+        $env:TEMP = $buildTmp; $env:TMP = $buildTmp
+    }
+    $rustBin = "D:\BuildTools\Rust\.cargo\bin"
+    $pathParts = @($env:PATH -split ';' | Where-Object { $_ })
+    if ($pathParts.Count -eq 0 -or $pathParts[0] -ine $rustBin) {
+        $env:PATH = (@($rustBin) + @($pathParts | Where-Object { $_ -ine $rustBin })) -join ';'
+    }
 }
 $ReleaseDir = Join-Path $ProjectRoot $OutputDir
 
@@ -37,15 +47,19 @@ function Confirm-Target([string]$triple) {
     }
 }
 
+function Invoke-Cargo([string[]]$CargoArgs) {
+    if ($NoSccache) { cargo --config 'build.rustc-wrapper=\"\"' @CargoArgs } else { cargo @CargoArgs }
+}
+
 function Show-HelpGuide {
-    Write-Host "Murup Unified Build Script`nUsage:`n  .\build.ps1 -> Interactive Menu | -Dev -> Run debug UI | -Live -> Auto-rebuild watcher`n  -Check -> Tests, clippy & 250-line/unwrap audit | -Build [-Run] -> Fast native build`n  -BuildX64 / -BuildArm64 -> Smallest release EXE | -BuildAll / -All -> Both x64 + ARM64 + SHA256SUMS`n  -Patch | -Minor | -Major | -TargetVersion X.Y.Z -> Bump version | -Clean -> Purge caches | -NoPause" -ForegroundColor Cyan
+    Write-Host "Murup Unified Build Script`nUsage:`n  .\build.ps1 -> Interactive Menu | -Dev -> Run debug UI | -Live -> Auto-rebuild watcher`n  -Check -> Tests, clippy & 250-line/unwrap audit | -Build [-Run] -> Fast native build`n  -BuildX64 / -BuildArm64 -> Smallest release EXE | -BuildAll / -All -> Both x64 + ARM64 + SHA256SUMS`n  -Patch | -Minor | -Major | -TargetVersion X.Y.Z -> Bump version | -Clean -> Purge caches`n  -NoSccache -> Disable sccache (--config build.rustc-wrapper=`"`") | -NoPause -> Skip exit prompt" -ForegroundColor Cyan
 }
 
 function Invoke-CheckMode {
     Write-Host "[Check 1/3] Running cargo test..." -ForegroundColor Yellow
-    cargo test; if ($LASTEXITCODE -ne 0) { throw "cargo test failed." }
+    Invoke-Cargo @("test"); if ($LASTEXITCODE -ne 0) { throw "cargo test failed." }
     Write-Host "[Check 2/3] Running cargo clippy..." -ForegroundColor Yellow
-    cargo clippy --all-targets -- -D warnings; if ($LASTEXITCODE -ne 0) { throw "cargo clippy failed." }
+    Invoke-Cargo @("clippy", "--all-targets", "--", "-D", "warnings"); if ($LASTEXITCODE -ne 0) { throw "cargo clippy failed." }
     Write-Host "[Check 3/3] Auditing <= 250-line ceiling and zero unwrap/expect..." -ForegroundColor Yellow
     $over = @(Get-ChildItem -Recurse -Include *.rs,*.slint -Path src,ui,build.rs | Where-Object { (Get-Content $_.FullName).Count -gt 250 })
     if ($over.Count -gt 0) { throw "250-line ceiling exceeded: $($over.Name -join ', ')" }
@@ -56,12 +70,12 @@ function Invoke-CheckMode {
 
 function Invoke-DevMode {
     Stop-ActiveProcesses; Write-Host "Launching Murup (Dev Mode --ui)..." -ForegroundColor Cyan
-    cargo run -- --ui; if ($LASTEXITCODE -ne 0) { throw "cargo run failed." }
+    Invoke-Cargo @("run", "--", "--ui"); if ($LASTEXITCODE -ne 0) { throw "cargo run failed." }
 }
 
 function Invoke-LiveWatch {
     Stop-ActiveProcesses; Write-Host "Initial debug build..." -ForegroundColor Cyan
-    cargo build; if ($LASTEXITCODE -ne 0) { throw "Initial cargo build failed." }
+    Invoke-Cargo @("build"); if ($LASTEXITCODE -ne 0) { throw "Initial cargo build failed." }
     $exe = Join-Path $ProjectRoot "target\debug\murup.exe"
     $proc = Start-Process -FilePath $exe -ArgumentList "--ui" -PassThru
     $wSrc = New-Object System.IO.FileSystemWatcher (Join-Path $ProjectRoot "src"), "*.rs"
@@ -81,7 +95,7 @@ function Invoke-LiveWatch {
             Start-Sleep -Milliseconds 250
             if ($dirty -and (((Get-Date) - $lastEv).TotalMilliseconds -ge 400)) {
                 $dirty = $false; Write-Host "`n[Live] Change detected -> rebuilding..." -ForegroundColor Yellow
-                Stop-ActiveProcesses; cargo build
+                Stop-ActiveProcesses; Invoke-Cargo @("build")
                 if ($LASTEXITCODE -eq 0) { $proc = Start-Process -FilePath $exe -ArgumentList "--ui" -PassThru; Write-Host "[Live] Relaunched." -ForegroundColor Green }
                 else { Write-Host "[Live] Build failed; waiting for next save..." -ForegroundColor Red }
             }
@@ -101,7 +115,7 @@ function Invoke-CompileTarget([string]$triple, [string]$label, [string]$outFile,
             $linkOpts = "-C link-arg=/OPT:REF -C link-arg=/OPT:ICF"
             $env:RUSTFLAGS = if ($prevFlags) { "$prevFlags $linkOpts" } else { $linkOpts }
         }
-        cargo build --profile $cargoProfile --target $triple
+        Invoke-Cargo @("build", "--profile", $cargoProfile, "--target", $triple)
         if ($LASTEXITCODE -ne 0) {
             if ($triple -eq "aarch64-pc-windows-msvc") { Write-Host "[HINT] ARM64 cross-compile requires Visual Studio 'MSVC v143 - VS 2022 C++ ARM64 build tools'." -ForegroundColor Yellow }
             throw "Cargo $cargoProfile build for $triple failed."
@@ -138,7 +152,7 @@ function Invoke-VersionBump([string]$targetVer, [bool]$isPatch, [bool]$isMinor, 
     $cargoPath = Join-Path $ProjectRoot "Cargo.toml"; $aboutPath = Join-Path $ProjectRoot "ui\about_tab.slint"
     [System.IO.File]::WriteAllText($cargoPath, ([System.IO.File]::ReadAllText($cargoPath) -replace '(?m)^version\s*=\s*"[^"]+"', "version = ""$newVer"""), $utf8)
     [System.IO.File]::WriteAllText($aboutPath, ([System.IO.File]::ReadAllText($aboutPath) -replace 'Murup v\d+\.\d+\.\d+', "Murup v$newVer"), $utf8)
-    cargo check --quiet; if ($LASTEXITCODE -ne 0) { throw "Cargo.lock sync failed." }
+    Invoke-Cargo @("check", "--quiet"); if ($LASTEXITCODE -ne 0) { throw "Cargo.lock sync failed." }
     Write-Host "Version bumped: $cur -> $newVer" -ForegroundColor Green
 }
 
@@ -197,7 +211,12 @@ try {
     if ($Help) { Show-HelpGuide; Invoke-Exit 0 }
     foreach ($cmd in "cargo", "rustup") { if (-not (Get-Command $cmd -ErrorAction SilentlyContinue)) { throw "$cmd is not installed or not in PATH." } }
     Write-Host "=== Murup - Unified Build Pipeline ===" -ForegroundColor Cyan
-    $isInteractive = ($PSBoundParameters.Count -eq 0) -or ($PSBoundParameters.Count -eq 1 -and $PSBoundParameters.ContainsKey("NoPause"))
+    if ($NoSccache) {
+        $env:RUSTC_WRAPPER = ""
+        Write-Host "[Build] sccache disabled (-NoSccache); using --config build.rustc-wrapper=`"`"." -ForegroundColor DarkYellow
+    }
+    $actionKeys = @($PSBoundParameters.Keys | Where-Object { $_ -notin @("NoPause", "NoSccache") })
+    $isInteractive = ($actionKeys.Count -eq 0)
     if ($isInteractive) {
         while ($true) {
             $sel = Show-InteractiveMenu; $o = @{}
