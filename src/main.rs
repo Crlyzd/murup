@@ -30,6 +30,19 @@ use tethering::{TetheringService, TetheringSnapshot};
 use tray::{CountdownTimer, TrayManager};
 use ui::{UiAction, UiController};
 
+fn should_open_ui_on_launch<I: IntoIterator<Item = String>>(args: I) -> bool {
+    let mut has_ui = false;
+    let mut has_tray_flag = false;
+    for arg in args {
+        match arg.as_str() {
+            "--ui" => has_ui = true,
+            "--tray" | "--autostart" | "--background" => has_tray_flag = true,
+            _ => {}
+        }
+    }
+    has_ui || !has_tray_flag
+}
+
 fn main() -> Result<()> {
     let guard = match single_instance::acquire_or_wake()? {
         InstanceRole::Primary(g) => g,
@@ -90,7 +103,7 @@ fn main() -> Result<()> {
         }
     });
 
-    if std::env::args().any(|a| a == "--ui") {
+    if should_open_ui_on_launch(std::env::args()) {
         let state_open = Rc::clone(&state);
         Timer::single_shot(Duration::from_millis(0), move || {
             open_flyout(&mut state_open.borrow_mut());
@@ -144,4 +157,24 @@ fn main() -> Result<()> {
 
     drop(guard);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::should_open_ui_on_launch;
+
+    fn to_args(items: &[&str]) -> Vec<String> {
+        items.iter().map(|s| (*s).to_string()).collect()
+    }
+
+    #[test]
+    fn launch_ui_visibility_respects_tray_and_ui_flags() {
+        assert!(should_open_ui_on_launch(Vec::<String>::new()));
+        assert!(should_open_ui_on_launch(to_args(&["murup.exe"])));
+        assert!(should_open_ui_on_launch(to_args(&["murup.exe", "--ui"])));
+        assert!(!should_open_ui_on_launch(to_args(&["murup.exe", "--tray"])));
+        assert!(!should_open_ui_on_launch(to_args(&["murup.exe", "--autostart"])));
+        assert!(!should_open_ui_on_launch(to_args(&["murup.exe", "--background"])));
+        assert!(should_open_ui_on_launch(to_args(&["murup.exe", "--tray", "--ui"])));
+    }
 }

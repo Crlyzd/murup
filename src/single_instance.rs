@@ -11,6 +11,7 @@ use windows::Win32::Foundation::{
 use windows::Win32::System::Threading::{
     OpenEventW, SetEvent, WaitForSingleObject, EVENT_MODIFY_STATE, INFINITE,
 };
+use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, ASFW_ANY};
 
 use crate::error::{MurupError, Result};
 
@@ -149,9 +150,12 @@ pub fn acquire_or_wake() -> Result<InstanceRole> {
 }
 
 fn signal_existing_instance() {
-    // SAFETY: OpenEventW with EVENT_MODIFY_STATE and static UTF-16 name; closed right after SetEvent.
+    // SAFETY: `AllowSetForegroundWindow(ASFW_ANY)` grants foreground permission to the existing
+    // primary instance before waking it; `OpenEventW` uses `EVENT_MODIFY_STATE` with a static
+    // UTF-16 name and the handle is closed immediately after `SetEvent`.
     unsafe {
         if let Ok(event) = OpenEventW(EVENT_MODIFY_STATE, false, WAKE_EVENT_NAME) {
+            let _ = AllowSetForegroundWindow(ASFW_ANY);
             let _ = SetEvent(event);
             let _ = CloseHandle(event);
         }

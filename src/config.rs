@@ -94,6 +94,11 @@ impl AppConfig {
     }
 }
 
+/// Formats the `HKCU\...\Run` command line so Windows sign-in autostart stays in the tray.
+fn format_autostart_command(exe: &std::path::Path) -> String {
+    format!("\"{}\" --tray", exe.display())
+}
+
 /// Enables or disables standard-user startup via `HKCU\...\Run` (zero UAC).
 pub fn set_windows_autostart(enabled: bool) -> Result<()> {
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
@@ -102,7 +107,7 @@ pub fn set_windows_autostart(enabled: bool) -> Result<()> {
         .map_err(|e| MurupError::Config(format!("failed opening Run key: {e}")))?;
     if enabled {
         let exe = std::env::current_exe()?;
-        let cmd = format!("\"{}\"", exe.display());
+        let cmd = format_autostart_command(&exe);
         run_key
             .set_value(RUN_VALUE_NAME, &cmd)
             .map_err(|e| MurupError::Config(format!("failed writing Run value: {e}")))?;
@@ -134,6 +139,13 @@ mod tests {
                 assert_eq!(d.language, Language::En);
             }
         }
+    }
+
+    #[test]
+    fn autostart_command_includes_tray_flag() {
+        let cmd = format_autostart_command(std::path::Path::new(r"C:\Program Files\Murup\murup.exe"));
+        assert_eq!(cmd, "\"C:\\Program Files\\Murup\\murup.exe\" --tray");
+        assert!(cmd.contains("--tray"));
     }
 }
 
