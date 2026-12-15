@@ -298,3 +298,11 @@
   - **Code safety & `git status` audit**: **0** `.unwrap()` / `.expect()` calls across all `.rs` files (`build.rs` + `src/`); **31** `unsafe` blocks (`src/single_instance.rs`: `10`, `src/dwm/blur.rs`: `10`, `src/dwm/drag.rs`: `4`, `src/dwm/position.rs`: `2`, `src/tethering/manager.rs`: `2`, `src/dwm/memory.rs`: `1`, `src/tethering/power_save.rs`: `1`, `src/ui/links.rs`: `1`) plus `1` `unsafe fn` (`set_dwm_attr` in `src/dwm/blur.rs`), `1` `unsafe extern "system" fn` (`caption_guard_proc` in `src/dwm/drag.rs`), and `2` `unsafe extern "system" fn` type aliases (`src/dwm/blur.rs`), all with explicit `// SAFETY:` comments. `git status --short` shows only expected tracked modified files and zero temporary planning files.
   - `.\build.ps1 -Check -NoPause`: Exited `0` (**21 passed, 0 failed** in `cargo test`, `cargo clippy --all-targets -- -D warnings` clean with `0` warnings/errors, and `[Check 3/3]` line-count & zero-`unwrap`/`expect` governance audit passed).
 
+## Session 24 — 2026-12-16: `README.md` & `v0.1.0` Release Notes Sync with Session 23
+- **Documentation Updates ([README.md](README.md))**:
+  - Removed the `Architecture & Engineering Standards` section (`src/` directory tree and `AGENTS.md` governance bullets) per user feedback to keep `README.md` user-focused.
+  - Updated `Why Murup?` and `Features` bullets to reflect interactive default launch (`murup.exe`), Windows sign-in `--tray` autostart, foreground wake focus, and tray auto-exit keeping the Mobile Hotspot active.
+- **Release Notes Artifact (`release_notes_v0.1.0.md`)**:
+  - Updated `release_notes_v0.1.0.md` through `c8e2aa3` (`15e63c6..c8e2aa3`), documenting interactive vs. `--tray` launch modes, `AllowSetForegroundWindow(ASFW_ANY)` wake handoff, `prepare_window_chrome` + `commit_backdrop_and_frame` DWM ordering, `WM_ERASEBKGND` `BLACK_BRUSH` clearing, and Session 23 commits.
+
+

@@ -44,11 +44,11 @@ Windows includes a capable Mobile Hotspot engine, yet managing it day-to-day oft
 
 **Murup** wraps the native Windows WinRT Mobile Hotspot APIs inside a tiny, single-binary Rust utility paired with a frameless frosted-glass flyout:
 
-- 🔥 **Zero-Clutter Tray Control**: Starts quietly in your notification area and wakes your Mobile Hotspot automatically on launch.
+- 🔥 **Instant Launch & Tray Control**: Starts your Mobile Hotspot automatically on launch—opening the frosted flyout right away when launched manually, or starting quietly in the system tray on Windows sign-in (`--tray`).
 - 📱 **Instant Wi-Fi QR Code**: Generates a live scannable `WIFI:` QR code right inside the flyout whenever your network name or password updates.
 - 🛡️ **Power-Saving Override**: Stops Windows (`icssvc`) from shutting down your hotspot while idle—requiring a UAC prompt only on the one-time registry toggle if `HKLM` access is restricted.
 - 🪟 **Native Frosted-Glass Flyout**: Clean `460×520` bottom-right flyout supporting Windows 11 **Acrylic** and **Mica Alt** backdrops (with Windows 10 acrylic fallback) and **Dark / Light** themes.
-- ⏱️ **Smart Tray Auto-Exit**: Configurable countdown (`1`, `3`, or `5` minutes) that pauses while you have the flyout open and cleanly shuts down tethering when it finishes.
+- ⏱️ **Smart Tray Auto-Exit**: Configurable countdown (`1`, `3`, or `5` minutes) that pauses while you have the flyout open and cleanly exits Murup when finished while keeping your Mobile Hotspot running.
 - 🌐 **5 Built-In Languages**: Live switching across **English**, **Bahasa Indonesia**, **Jawa Ngoko**, **Jawa Krama**, and **Jawa Malangan**.
 
 <br />
@@ -67,11 +67,11 @@ Windows includes a capable Mobile Hotspot engine, yet managing it day-to-day oft
 - **Source Adapter Selection**: Choose **Auto (Active Internet)** or pin a specific non-loopback `ConnectionProfile` (`Ethernet`, `Wi-Fi`, etc.).
 - **Broadcasting Medium**: Selector for `Wi-Fi` (active) and `Bluetooth` (reported clearly if unsupported by the active adapter).
 - **Power-Saving Override**: Reads and toggles `HKLM\SYSTEM\CurrentControlSet\Services\icssvc\Settings\PeerlessTimeoutEnabled` (`0` = keep hotspot alive when idle), elevating once via `runas` only when direct write access is denied.
-- **Start with Windows (No UAC)**: Registers `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` under the current user so Murup starts without admin prompts.
+- **Start with Windows (No UAC)**: Registers `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (`--tray`) under the current user so Murup starts silently without admin prompts.
 - **Acrylic / Mica Alt & Dual Theme**: Switch live between **Acrylic** and **Mica Alt** (`DWMSBT_TABBEDWINDOW`) and **Dark** / **Light** palettes (with Deep Copper accents in `Acrylic + Light`).
 
 ### 3. 🧭 System Tray & Single-Instance Lifecycle
-- **Single-Instance Guard**: Launching `murup.exe` while already running signals the active process (`Local\Murup_WakeUI_Event`) to open its flyout instead of spawning duplicates.
+- **Single-Instance Guard**: Launching `murup.exe` while already running signals the active process (`Local\Murup_WakeUI_Event`) to focus and open its flyout instead of spawning duplicates.
 - **Tray Controls**: Left-click the flame tray icon to toggle the flyout, double-click to open it, or right-click for **Open Murup**, **Toggle Hotspot**, and **Exit**.
 - **Low Idle Footprint**: Lazily initializes the Slint `MainWindow` only when opened and trims the process working set when hidden to the tray.
 
@@ -150,30 +150,6 @@ cd murup
 - `.\build.ps1 -NoSccache` — Bypass `sccache` wrapper if present; `.\build.ps1 -Clean` — Purge `target/` and `release/`.
 
 </details>
-
-<br />
-
----
-
-## 🏗️ Architecture & Engineering Standards
-
-```text
-src/
-├── main.rs & app.rs        # Single-instance boot, Slint event loop, ToggleGate & state coordinator
-├── config.rs & error.rs    # %APPDATA%\Murup\config.toml, HKCU Run autostart, typed MurupError
-├── single_instance.rs      # Win32 named mutex & wake-event listener
-├── tethering/              # MTA COM worker, WinRT tethering lifecycle, adapters, clients, identity, icssvc
-├── dwm/                    # HWND extraction, DWM Acrylic/Mica Alt, caption guard subclass, drag, RAM trim
-├── tray/                   # Notification icon, localized menu, shared flame rasterizer, countdown timer
-├── ui/                     # Lazy MainWindow controller, snapshot diffing, Wi-Fi QR rasterizer, HTTPS links
-└── i18n/                   # 5-language dictionaries (en, id, jv-ngoko, jv-krama, jv-malangan)
-ui/                         # Slint views & theme tokens (app, hotspot_tab, setelan_tab, about_tab, theme)
-```
-
-All contributors and AI agents adhere to [AGENTS.md](AGENTS.md):
-- **250-Line Modularity Ceiling**: Every `.rs` and `.slint` source file stays at or below 250 lines.
-- **Zero Panics in Production**: Zero `.unwrap()` or `.expect()` calls across runtime code paths.
-- **Quarantined `unsafe`**: Win32/COM FFI `unsafe` blocks are isolated to low-level boundary modules with explicit `// SAFETY:` invariants.
 
 <br />
 
