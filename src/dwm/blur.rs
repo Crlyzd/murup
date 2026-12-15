@@ -4,17 +4,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::core::{s, w, HRESULT};
-use windows::Win32::Foundation::{BOOL, FALSE, HWND, RECT, TRUE};
+use windows::Win32::Foundation::{BOOL, FALSE, HWND, TRUE};
 use windows::Win32::Graphics::Dwm::{
     DwmSetWindowAttribute, DWMWCP_ROUND, DWMWA_SYSTEMBACKDROP_TYPE,
     DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE,
     DWM_WINDOW_CORNER_PREFERENCE,
 };
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
-use windows::Win32::UI::WindowsAndMessaging::{
-    SetWindowPos, SystemParametersInfoW, SPI_GETWORKAREA, SWP_NOACTIVATE, SWP_NOZORDER,
-    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
-};
 
 use crate::config::BackdropMode;
 use crate::error::{MurupError, Result};
@@ -147,52 +143,6 @@ pub fn update_window_appearance_delta(
     }
 
     Ok(())
-}
-
-/// Positions the flyout window in the bottom-right corner above the taskbar work area.
-pub fn position_bottom_right(hwnd: HWND, width_px: i32, height_px: i32) -> Result<()> {
-    if hwnd.0.is_null() {
-        return Err(MurupError::Win32 {
-            context: "position_bottom_right",
-            detail: "HWND is null".into(),
-        });
-    }
-
-    let mut work_area = RECT::default();
-    // SAFETY: `work_area` is a valid mutable RECT pointer for SPI_GETWORKAREA.
-    unsafe {
-        SystemParametersInfoW(
-            SPI_GETWORKAREA,
-            0,
-            Some((&mut work_area as *mut RECT).cast()),
-            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
-        )
-    }
-    .map_err(|e| MurupError::Win32 {
-        context: "SystemParametersInfoW(SPI_GETWORKAREA)",
-        detail: e.to_string(),
-    })?;
-
-    const EDGE_MARGIN_PX: i32 = 12;
-    let x = (work_area.right - width_px - EDGE_MARGIN_PX).max(work_area.left);
-    let y = (work_area.bottom - height_px - EDGE_MARGIN_PX).max(work_area.top);
-
-    // SAFETY: `hwnd` is valid; target coordinates come from the system work area rect.
-    unsafe {
-        SetWindowPos(
-            hwnd,
-            HWND::default(),
-            x,
-            y,
-            width_px,
-            height_px,
-            SWP_NOZORDER | SWP_NOACTIVATE,
-        )
-    }
-    .map_err(|e| MurupError::Win32 {
-        context: "SetWindowPos",
-        detail: e.to_string(),
-    })
 }
 
 fn extend_frame_into_client_area(hwnd: HWND) -> Result<()> {
