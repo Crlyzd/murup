@@ -70,10 +70,6 @@ fn main() -> Result<()> {
         }),
     )?;
 
-    ui.wire_callbacks(move |action| {
-        let _ = action_tx.send(action);
-    });
-
     let state = Rc::new(RefCell::new(AppState {
         cfg,
         latest_snap: TetheringSnapshot::default(),
@@ -82,6 +78,16 @@ fn main() -> Result<()> {
         ui,
         tethering,
     }));
+
+    let state_ui = Rc::clone(&state);
+    let action_tx_ui = action_tx.clone();
+    state.borrow().ui.wire_callbacks(move |action| {
+        if let Ok(mut st) = state_ui.try_borrow_mut() {
+            handle_ui_action(&mut st, action);
+        } else {
+            let _ = action_tx_ui.send(action);
+        }
+    });
 
     if std::env::args().any(|a| a == "--ui") {
         let state_open = Rc::clone(&state);

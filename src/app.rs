@@ -105,20 +105,26 @@ pub fn handle_ui_action(st: &mut AppState, action: UiAction) {
             update_tray_tooltip(st);
         }
         UiAction::SelectBackdrop(b) => {
+            if st.cfg.backdrop == b {
+                return;
+            }
             st.cfg.backdrop = b;
-            let _ = st.cfg.save();
             if let Err(err) = st.ui.refresh_appearance(b, st.cfg.theme == ThemeMode::Dark) {
                 eprintln!("[murup] refresh_appearance failed: {err}");
             }
             sync_ui_snapshot(st);
+            let _ = st.cfg.save();
         }
         UiAction::SelectTheme(t) => {
+            if st.cfg.theme == t {
+                return;
+            }
             st.cfg.theme = t;
-            let _ = st.cfg.save();
             if let Err(err) = st.ui.refresh_appearance(st.cfg.backdrop, t == ThemeMode::Dark) {
                 eprintln!("[murup] refresh_appearance failed: {err}");
             }
             sync_ui_snapshot(st);
+            let _ = st.cfg.save();
         }
         UiAction::SelectLanguage(lang) => {
             st.cfg.language = lang;

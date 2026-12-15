@@ -127,18 +127,12 @@ export component SetelanTab inherits Rectangle {
                             MurupPillButton {
                                 width: (parent.width - 6px) / 2; height: 28px; label: strings.theme-dark;
                                 active: MurupTheme.is-dark;
-                                clicked => {
-                                    MurupTheme.is-dark = true;
-                                    root.select-theme(true);
-                                }
+                                clicked => { root.select-theme(true); }
                             }
                             MurupPillButton {
                                 width: (parent.width - 6px) / 2; height: 28px; label: strings.theme-light;
                                 active: !MurupTheme.is-dark;
-                                clicked => {
-                                    MurupTheme.is-dark = false;
-                                    root.select-theme(false);
-                                }
+                                clicked => { root.select-theme(false); }
                             }
                         }
                     }

@@ -11,7 +11,7 @@ use slint::{ComponentHandle, Global, ModelRc, SharedString, VecModel};
 use crate::config::{BackdropMode, ThemeMode};
 use crate::dwm::{
     apply_window_appearance, begin_window_drag, ensure_interactive_window, hwnd_from_slint_window,
-    position_bottom_right, update_window_appearance,
+    position_bottom_right, update_window_appearance_delta,
 };
 use crate::error::{MurupError, Result};
 use crate::i18n::Language;
@@ -27,6 +27,7 @@ pub struct UiController {
     visible: bool,
     last_qr_creds: Option<(String, String)>,
     last_snapshot: Option<UiSnapshot>,
+    last_dwm_appearance: Option<(BackdropMode, bool)>,
 }
 
 impl UiController {
@@ -34,7 +35,8 @@ impl UiController {
     pub fn new() -> Result<Self> {
         let window = MainWindow::new().map_err(|e| MurupError::Ui(format!("Slint init failed: {e}")))?;
         let controller = Self {
-            window, positioned: false, visible: false, last_qr_creds: None, last_snapshot: None,
+            window, positioned: false, visible: false,
+            last_qr_creds: None, last_snapshot: None, last_dwm_appearance: None,
         };
         controller.apply_strings(Language::En);
         Ok(controller)
@@ -55,11 +57,27 @@ impl UiController {
         theme.set_is_acrylic(backdrop == BackdropMode::Acrylic);
     }
 
+    fn apply_dwm_delta(&mut self, hwnd: windows::Win32::Foundation::HWND, backdrop: BackdropMode, dark: bool) -> Result<()> {
+        let (bc, dc) = match self.last_dwm_appearance {
+            Some((pb, pd)) => (pb != backdrop, pd != dark),
+            None => (true, true),
+        };
+        if bc || dc {
+            update_window_appearance_delta(hwnd, backdrop, dark, bc, dc)?;
+            self.last_dwm_appearance = Some((backdrop, dark));
+        }
+        Ok(())
+    }
+
     /// Applies the current DWM backdrop and Slint theme palette.
-    pub fn refresh_appearance(&self, backdrop: BackdropMode, dark: bool) -> Result<()> {
+    pub fn refresh_appearance(&mut self, backdrop: BackdropMode, dark: bool) -> Result<()> {
         self.sync_theme(backdrop, dark);
+        self.window.window().request_redraw();
+        if self.last_dwm_appearance == Some((backdrop, dark)) {
+            return Ok(());
+        }
         let hwnd = hwnd_from_slint_window(self.window.window())?;
-        update_window_appearance(hwnd, backdrop, dark)
+        self.apply_dwm_delta(hwnd, backdrop, dark)
     }
 
     /// Completes deferred DWM styling, positioning, and focus once the native `HWND` exists.
@@ -74,6 +92,7 @@ impl UiController {
             Err(e) => return Err(e),
         };
         apply_window_appearance(hwnd, backdrop, dark)?;
+        self.last_dwm_appearance = Some((backdrop, dark));
         let size = self.window.window().size();
         let w = if size.width > 0 { size.width as i32 } else { DEFAULT_WIDTH_PX };
         let h = if size.height > 0 { size.height as i32 } else { DEFAULT_HEIGHT_PX };
@@ -92,7 +111,7 @@ impl UiController {
             self.ensure_window_configured(backdrop, dark)
         } else {
             let hwnd = hwnd_from_slint_window(self.window.window())?;
-            update_window_appearance(hwnd, backdrop, dark)?;
+            self.apply_dwm_delta(hwnd, backdrop, dark)?;
             ensure_interactive_window(hwnd)
         }
     }
@@ -126,11 +145,9 @@ impl UiController {
         set_if_changed!(max_clients, set_max_clients, snap.max_clients);
 
         if prev.is_none_or(|p| p.clients != snap.clients) {
-            let rows: Vec<ClientRow> = snap
-                .clients
-                .iter()
-                .map(|c| ClientRow { hostname: c.hostname.clone().into(), ip: c.ip.clone().into(), mac: c.mac.clone().into() })
-                .collect();
+            let rows: Vec<ClientRow> = snap.clients.iter().map(|c| ClientRow {
+                hostname: c.hostname.clone().into(), ip: c.ip.clone().into(), mac: c.mac.clone().into(),
+            }).collect();
             self.window.set_clients(ModelRc::new(Rc::new(VecModel::from(rows))));
         }
 
@@ -176,9 +193,7 @@ impl UiController {
             }
         });
 
-        self.window.on_open_link(|key| {
-            let _ = links::open_link_key(key.as_str());
-        });
+        self.window.on_open_link(|key| { let _ = links::open_link_key(key.as_str()); });
 
         let a = on_action.clone();
         self.window.on_minimize_window(move || {
@@ -201,42 +216,27 @@ impl UiController {
             a(UiAction::ToggleHotspot(on));
         });
 
-        let a = on_action.clone();
-        self.window.on_save_identity(move |ssid, password, band_index| {
-            a(UiAction::SaveIdentity {
-                ssid: ssid.into(),
-                password: password.into(),
-                band_index,
-            });
+        macro_rules! wire {
+            ($reg:ident, |$($arg:ident),*| $body:expr) => {{
+                let a = on_action.clone();
+                self.window.$reg(move |$($arg),*| a($body));
+            }};
+        }
+
+        wire!(on_save_identity, |ssid, password, band_index| UiAction::SaveIdentity {
+            ssid: ssid.into(), password: password.into(), band_index,
         });
-
-        let a = on_action.clone();
-        self.window.on_select_adapter(move |i| a(UiAction::SelectAdapter(i.max(0) as usize)));
-
-        let a = on_action.clone();
-        self.window.on_select_medium(move |i| a(UiAction::SelectMedium(i.max(0) as usize)));
-
-        let a = on_action.clone();
-        self.window.on_toggle_powersave(move |v| a(UiAction::TogglePowersaveOverride(v)));
-
-        let a = on_action.clone();
-        self.window.on_toggle_autostart(move |v| a(UiAction::ToggleAutoStart(v)));
-
-        let a = on_action.clone();
-        self.window.on_select_timeout(move |i| a(UiAction::SelectTimeout(i.max(0) as usize)));
-
-        let a = on_action.clone();
-        self.window.on_select_backdrop(move |i| {
-            let mode = if i == 1 { BackdropMode::MicaAlt } else { BackdropMode::Acrylic };
-            a(UiAction::SelectBackdrop(mode));
-        });
-
-        let a = on_action.clone();
-        self.window.on_select_theme(move |dark| {
-            let mode = if dark { ThemeMode::Dark } else { ThemeMode::Light };
-            a(UiAction::SelectTheme(mode));
-        });
-
+        wire!(on_select_adapter, |i| UiAction::SelectAdapter(i.max(0) as usize));
+        wire!(on_select_medium, |i| UiAction::SelectMedium(i.max(0) as usize));
+        wire!(on_toggle_powersave, |v| UiAction::TogglePowersaveOverride(v));
+        wire!(on_toggle_autostart, |v| UiAction::ToggleAutoStart(v));
+        wire!(on_select_timeout, |i| UiAction::SelectTimeout(i.max(0) as usize));
+        wire!(on_select_backdrop, |i| UiAction::SelectBackdrop(
+            if i == 1 { BackdropMode::MicaAlt } else { BackdropMode::Acrylic }
+        ));
+        wire!(on_select_theme, |dark| UiAction::SelectTheme(
+            if dark { ThemeMode::Dark } else { ThemeMode::Light }
+        ));
         self.window.on_select_language(move |i| {
             on_action(UiAction::SelectLanguage(Language::from_index(i.max(0) as usize)));
         });
