@@ -152,3 +152,19 @@
   - **Code safety & `git status` audit**: **0** `.unwrap()` / `.expect()` calls across all `.rs` files (`src/` + `build.rs`); all **25** `unsafe` blocks (`src/single_instance.rs`: `10`, `src/dwm/blur.rs`: `7`, `src/dwm/drag.rs`: `4`, `src/tethering/manager.rs`: `2`, `src/tethering/power_save.rs`: `1`, `src/ui/links.rs`: `1`) have explicit `// SAFETY:` comments (plus `2` `unsafe extern "system" fn` type aliases in `src/dwm/blur.rs`). `git status` shows only tracked modified files with zero temporary planning files.
   - `.\build.ps1 -Check -NoPause`: Exited `0` (**14 passed, 0 failed** in `cargo test`, `cargo clippy --all-targets -- -D warnings` clean with `0` warnings/errors, and `[Check 3/3]` governance audit passed).
 
+## Session 12 — 2026-12-15: `build.ps1` Dev Mode & Live Watch Pipeline Fixes + QA Audit
+- **Root Causes Diagnosed**:
+  1. **Live Watch (`Invoke-LiveWatch`) PowerShell Scope Isolation**: `Register-ObjectEvent ... -Action { $script:dirty = $true }` ran inside a dynamic module scope isolated from `build.ps1`, leaving `$dirty` permanently `False` on Windows PowerShell 5.1; watchers also omitted `Renamed`/`Deleted` events (atomic editor saves) and root `build.rs` / `Cargo.toml`.
+  2. **Dev Mode (`Invoke-DevMode`) Blocking on Tray-Resident Process**: `cargo run -- --ui` blocked synchronously while closing (`×`) Murup hid the window to the system tray instead of exiting, trapping the terminal and colliding with `SingleInstanceGuard` (`Local\Murup_SingleInstance_Mutex`) on secondary launches.
+  3. **Process Lock Race (`Stop-ActiveProcesses`)**: `Stop-Process -Force` returned immediately without waiting for `murup.exe` exit/file-handle release before `cargo build` linked `target\debug\murup.exe`.
+- **Fixes Applied ([build.ps1](build.ps1))**:
+  - Updated `Stop-ActiveProcesses` to call `$p.WaitForExit(3000)` after `Stop-Process -Force`, and extracted shared `Start-MurupDebug` (`Start-Process -NoNewWindow -PassThru`).
+  - Refactored `Invoke-LiveWatch` (plus `Clear-LiveWatchEvents`) to use `Register-ObjectEvent` without `-Action` across `src\` (`*.rs`), `ui\` (`*.slint`), `build.rs`, and `Cargo.toml` (`Changed`/`Created`/`Renamed`/`Deleted`, `NotifyFilter = FileName, LastWrite, Size`), draining queued `MurupLive_*` events via `Get-Event`/`Remove-Event` with 400 ms debounce, `[Q]`/`[Escape]` menu exit, ordered watcher enable/disable, and `finally` handle/process cleanup.
+  - Refactored `Invoke-DevMode` into a non-blocking debug loop with `[Console]::IsInputRedirected`-guarded `[R]` rebuild/relaunch (draining buffered keys and handling build failures via `$waitingForRetry`), `[Q]`/`[Escape]`/`Ctrl+C` handle/process cleanup, and natural process exit detection.
+- **Verification**:
+  - PowerShell 5.1 AST parse (`Parser::ParseFile` on `build.ps1`): **0** syntax errors (`321` lines).
+  - Live Watch end-to-end test (`.\build.ps1 -Live -NoPause`): Initial build (`PID 9964`) -> `LastWriteTime` update on `src\error.rs` -> detected change, rebuilt, and relaunched (`PID 28084`) with exit `0`.
+  - Dev Mode startup test (`.\build.ps1 -Dev -NoPause` with redirected stdin): Built and launched (`PID 27856`, `DEV_ALIVE=True`) without console-input errors.
+  - `.\build.ps1 -Check -NoPause`: **14 passed, 0 failed** (`cargo test`), `cargo clippy --all-targets -- -D warnings` clean (`0` warnings/errors), and `[Check 3/3]` line-ceiling & zero-`unwrap`/`expect` audit passed.
+
+
