@@ -96,13 +96,13 @@ export component AboutTab inherits Rectangle {
             // Author Attribution + Interactive Vector Heart
             HorizontalLayout {
                 alignment: center;
-                spacing: 4px;
+                spacing: 3px;
                 height: 22px;
 
                 Text { text: strings.made-with; color: MurupTheme.text-secondary; font-size: 12px; vertical-alignment: center; }
 
                 heart-btn := Rectangle {
-                    width: 18px; height: 20px;
+                    width: 16px; height: 20px;
                     property <float> scale-boost: root.heart-pop > 0.0
                         ? (root.heart-pop > 0.65 ? 1.0 - 0.25 * ((root.heart-pop - 0.65) / 0.35) : 1.0 + 0.38 * sin((root.heart-pop / 0.65) * 180deg))
                         : (heart-ta.has-hover ? 1.25 : 1.0);
@@ -122,8 +122,8 @@ export component AboutTab inherits Rectangle {
                     }
 
                     Path {
-                        width: 14px * parent.scale-boost;
-                        height: 14px * parent.scale-boost;
+                        width: 16px * parent.scale-boost;
+                        height: 16px * parent.scale-boost;
                         x: (parent.width - self.width) / 2;
                         y: (parent.height - self.height) / 2;
                         viewbox-width: 24; viewbox-height: 24;
@@ -196,28 +196,28 @@ export component AboutTab inherits Rectangle {
             height: 20px; padding-left: 4px; padding-right: 4px;
 
             HorizontalLayout {
-                horizontal-stretch: 1; spacing: 6px; alignment: start;
+                horizontal-stretch: 1; spacing: 3px; alignment: start;
                 Path {
-                    y: 4px; width: 12px; height: 12px; viewbox-width: 24; viewbox-height: 24;
-                    fill: transparent; stroke: MurupTheme.text-muted; stroke-width: 1.8px;
-                    commands: "M6 6h12v12H6z M9 2v4 M15 2v4 M9 18v4 M15 18v4 M2 9h4 M2 15h4 M18 9h4 M18 15h4";
+                    y: 4px; width: 14px; height: 14px; viewbox-width: 14; viewbox-height: 14;
+                    fill: transparent; stroke: MurupTheme.text-muted; stroke-width: 1.1px;
+                    commands: "M3.5 3.5 H10.5 V10.5 H3.5 Z M5.5 1 V3.5 M8.5 1 V3.5 M5.5 10.5 V13 M8.5 10.5 V13 M1 5.5 H3.5 M1 8.5 H3.5 M10.5 5.5 H13 M10.5 8.5 H13";
                 }
                 Text {
                     text: "Slint Native • Rust WinRT"; color: MurupTheme.text-muted;
-                    font-family: "Consolas"; font-size: 10.5px; vertical-alignment: center;
+                    font-size: 11px; font-weight: 500; vertical-alignment: center;
                 }
             }
 
             HorizontalLayout {
-                spacing: 5px; alignment: end;
+                spacing: 3px; alignment: end;
                 Path {
-                    y: 4px; width: 12px; height: 12px; viewbox-width: 24; viewbox-height: 24;
-                    fill: transparent; stroke: MurupTheme.text-muted; stroke-width: 1.8px;
-                    commands: "M12 2.7 C15.8 6.5 18.5 9.6 18.5 13.5 C18.5 17.1 15.6 20 12 20 C8.4 20 5.5 17.1 5.5 13.5 C5.5 9.6 8.2 6.5 12 2.7 Z";
+                    y: 4px; width: 10px; height: 14px; viewbox-width: 10; viewbox-height: 14;
+                    fill: transparent; stroke: MurupTheme.text-muted; stroke-width: 1.1px;
+                    commands: "M5 2.0 C7.2 4.3 8.8 6.1 8.8 8.4 C8.8 10.4 7.1 12.0 5 12.0 C2.9 12.0 1.2 10.4 1.2 8.4 C1.2 6.1 2.8 4.3 5 2.0 Z";
                 }
                 Text {
                     text: root.backdrop-index == 1 ? "DWM Mica Alt" : "DWM Acrylic"; color: MurupTheme.text-muted;
-                    font-family: "Consolas"; font-size: 10.5px; vertical-alignment: center;
+                    font-size: 11px; font-weight: 500; vertical-alignment: center;
                 }
             }
         }
