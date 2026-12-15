@@ -56,7 +56,7 @@ export global MurupTheme {
     out property <color> card-bg: is-dark ? #1b1e289e : #ffffffc2;
     out property <color> card-border: is-dark ? #ffffff18 : #0f172a16;
     out property <color> input-bg: is-dark ? #0e1016b8 : #eef1f7e0;
-    out property <color> dropdown-bg: is-dark ? #1c202bf5 : #fffffff7;
+    out property <color> dropdown-bg: is-dark ? #1c202b : #ffffff;
     out property <color> hover-bg: is-dark ? #ffffff14 : #0f172a0e;
     out property <color> text-primary: is-dark ? #f5f7fa : #0f172a;
     out property <color> text-secondary: is-dark ? #aeb6c4 : #475569;
@@ -139,13 +139,7 @@ export component MurupSelect inherits Rectangle {
     in property <[string]> model;
     in-out property <int> current-index: 0;
     in-out property <bool> open: false;
-    in property <bool> open-upward: false;
-    in property <length> max-list-height: 156px;
     callback toggled();
-    callback selected(int);
-
-    property <length> item-h: 30px;
-    property <length> list-h: min(root.max-list-height, max(30px, root.model.length * root.item-h + 8px));
 
     height: 32px;
     border-radius: 8px;
@@ -185,60 +179,56 @@ export component MurupSelect inherits Rectangle {
 
     trigger-ta := TouchArea {
         mouse-cursor: pointer;
-        clicked => {
-            root.open = !root.open;
-            root.toggled();
-        }
+        clicked => { root.toggled(); }
     }
+}
 
-    if root.open : Rectangle {
-        x: 0px;
-        y: root.open-upward ? -(root.list-h + 4px) : root.height + 4px;
-        width: root.width;
-        height: root.list-h;
-        z: 80;
-        border-radius: 10px;
-        background: MurupTheme.dropdown-bg;
-        border-width: 1px;
-        border-color: MurupTheme.accent;
-        drop-shadow-blur: 18px;
-        drop-shadow-color: #00000066;
+export component MurupDropdownPopup inherits Rectangle {
+    in property <[string]> model;
+    in property <int> current-index: 0;
+    callback item-selected(int);
 
-        Flickable {
-            x: 4px;
-            y: 4px;
-            width: parent.width - 8px;
-            height: parent.height - 8px;
-            content-height: root.model.length * root.item-h;
+    property <length> item-h: 30px;
+    out property <length> popup-height: min(156px, max(30px, root.model.length * root.item-h + 8px));
 
-            VerticalLayout {
-                for label[idx] in root.model : Rectangle {
-                    height: root.item-h;
-                    border-radius: 6px;
-                    background: item-ta.has-hover
-                        ? MurupTheme.accent-soft
-                        : (idx == root.current-index ? MurupTheme.hover-bg : transparent);
+    height: root.popup-height;
+    border-radius: 10px;
+    background: MurupTheme.dropdown-bg;
+    border-width: 1px;
+    border-color: MurupTheme.accent;
+    drop-shadow-blur: 18px;
+    drop-shadow-color: #00000066;
 
-                    Text {
-                        x: 8px;
-                        width: parent.width - 16px;
-                        height: parent.height;
-                        text: label;
-                        color: idx == root.current-index ? MurupTheme.accent : MurupTheme.text-primary;
-                        font-size: 12px;
-                        font-weight: idx == root.current-index ? 600 : 400;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
+    Flickable {
+        x: 4px;
+        y: 4px;
+        width: parent.width - 8px;
+        height: parent.height - 8px;
+        content-height: root.model.length * root.item-h;
 
-                    item-ta := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => {
-                            root.current-index = idx;
-                            root.open = false;
-                            root.selected(idx);
-                        }
-                    }
+        VerticalLayout {
+            for label[idx] in root.model : Rectangle {
+                height: root.item-h;
+                border-radius: 6px;
+                background: item-ta.has-hover
+                    ? MurupTheme.accent-soft
+                    : (idx == root.current-index ? MurupTheme.hover-bg : transparent);
+
+                Text {
+                    x: 8px;
+                    width: parent.width - 16px;
+                    height: parent.height;
+                    text: label;
+                    color: idx == root.current-index ? MurupTheme.accent : MurupTheme.text-primary;
+                    font-size: 12px;
+                    font-weight: idx == root.current-index ? 600 : 400;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                item-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.item-selected(idx); }
                 }
             }
         }

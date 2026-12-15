@@ -15,7 +15,9 @@ pub struct AppState {
 pub fn open_flyout(st: &mut AppState) {
     let dark = st.cfg.theme == ThemeMode::Dark;
     let backdrop = st.cfg.backdrop;
-    let _ = st.ui.show_flyout(backdrop, dark);
+    if let Err(err) = st.ui.show_flyout(backdrop, dark) {
+        eprintln!("[murup] show_flyout failed: {err}");
+    }
     st.countdown.pause();
     let _ = st.tethering.send(TetheringCommand::Refresh);
     sync_ui_snapshot(st);
@@ -23,7 +25,9 @@ pub fn open_flyout(st: &mut AppState) {
 }
 
 pub fn hide_flyout(st: &mut AppState) {
-    let _ = st.ui.hide_flyout();
+    if let Err(err) = st.ui.hide_flyout() {
+        eprintln!("[murup] hide_flyout failed: {err}");
+    }
     st.countdown.resume();
     sync_ui_snapshot(st);
     update_tray_tooltip(st);
@@ -103,13 +107,17 @@ pub fn handle_ui_action(st: &mut AppState, action: UiAction) {
         UiAction::SelectBackdrop(b) => {
             st.cfg.backdrop = b;
             let _ = st.cfg.save();
-            let _ = st.ui.refresh_appearance(b, st.cfg.theme == ThemeMode::Dark);
+            if let Err(err) = st.ui.refresh_appearance(b, st.cfg.theme == ThemeMode::Dark) {
+                eprintln!("[murup] refresh_appearance failed: {err}");
+            }
             sync_ui_snapshot(st);
         }
         UiAction::SelectTheme(t) => {
             st.cfg.theme = t;
             let _ = st.cfg.save();
-            let _ = st.ui.refresh_appearance(st.cfg.backdrop, t == ThemeMode::Dark);
+            if let Err(err) = st.ui.refresh_appearance(st.cfg.backdrop, t == ThemeMode::Dark) {
+                eprintln!("[murup] refresh_appearance failed: {err}");
+            }
             sync_ui_snapshot(st);
         }
         UiAction::SelectLanguage(lang) => {
@@ -161,5 +169,7 @@ pub fn sync_ui_snapshot(st: &mut AppState) {
         theme: st.cfg.theme,
         language: st.cfg.language,
     };
-    let _ = st.ui.apply_snapshot(&ui_snap);
+    if let Err(err) = st.ui.apply_snapshot(&ui_snap) {
+        eprintln!("[murup] apply_snapshot failed: {err}");
+    }
 }

@@ -11,7 +11,7 @@ pub struct UiClientRow {
 }
 
 /// Complete UI-facing state snapshot pushed from `main.rs` into `UiController`.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UiSnapshot {
     pub hotspot_active: bool,
     pub status_countdown: String,

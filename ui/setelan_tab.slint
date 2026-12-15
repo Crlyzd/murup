@@ -1,4 +1,4 @@
-import { MurupTheme, MurupCard, MurupSwitch, MurupSelect, MurupPillButton, UiStrings } from "theme.slint";
+import { MurupTheme, MurupCard, MurupSwitch, MurupSelect, MurupDropdownPopup, MurupPillButton, UiStrings } from "theme.slint";
 
 export component SetelanTab inherits Rectangle {
     in property <UiStrings> strings;
@@ -23,52 +23,37 @@ export component SetelanTab inherits Rectangle {
     // 0 = none, 1 = adapter, 2 = medium, 3 = timeout, 4 = language
     property <int> open-dropdown: 0;
 
-    if root.open-dropdown != 0 : TouchArea {
-        z: 20;
-        clicked => { root.open-dropdown = 0; }
-    }
-
     VerticalLayout {
         spacing: 8px;
 
         // 1. Source Adapter
-        MurupCard {
+        c-adapter := MurupCard {
             height: 62px;
-            z: root.open-dropdown == 1 ? 50 : 1;
             VerticalLayout {
                 padding: 10px;
                 spacing: 4px;
                 Text { text: strings.adapter-label; color: MurupTheme.text-secondary; font-size: 11px; font-weight: 600; }
-                MurupSelect {
+                s-adapter := MurupSelect {
                     model: root.adapters;
                     current-index <=> root.adapter-index;
                     open: root.open-dropdown == 1;
                     toggled => { root.open-dropdown = root.open-dropdown == 1 ? 0 : 1; }
-                    selected(idx) => {
-                        root.open-dropdown = 0;
-                        root.select-adapter(idx);
-                    }
                 }
             }
         }
 
         // 2. Broadcasting Medium
-        MurupCard {
+        c-medium := MurupCard {
             height: 62px;
-            z: root.open-dropdown == 2 ? 50 : 1;
             VerticalLayout {
                 padding: 10px;
                 spacing: 4px;
                 Text { text: strings.medium-label; color: MurupTheme.text-secondary; font-size: 11px; font-weight: 600; }
-                MurupSelect {
+                s-medium := MurupSelect {
                     model: ["Wi-Fi", "Bluetooth"];
                     current-index <=> root.medium-index;
                     open: root.open-dropdown == 2;
                     toggled => { root.open-dropdown = root.open-dropdown == 2 ? 0 : 2; }
-                    selected(idx) => {
-                        root.open-dropdown = 0;
-                        root.select-medium(idx);
-                    }
                 }
             }
         }
@@ -126,22 +111,17 @@ export component SetelanTab inherits Rectangle {
         }
 
         // 5. Tray Auto-Exit Timeout
-        MurupCard {
+        c-timeout := MurupCard {
             height: 62px;
-            z: root.open-dropdown == 3 ? 50 : 1;
             VerticalLayout {
                 padding: 10px;
                 spacing: 4px;
                 Text { text: strings.timeout-label; color: MurupTheme.text-secondary; font-size: 11px; font-weight: 600; }
-                MurupSelect {
+                s-timeout := MurupSelect {
                     model: [strings.minute-1, strings.minute-3, strings.minute-5];
                     current-index <=> root.timeout-index;
                     open: root.open-dropdown == 3;
                     toggled => { root.open-dropdown = root.open-dropdown == 3 ? 0 : 3; }
-                    selected(idx) => {
-                        root.open-dropdown = 0;
-                        root.select-timeout(idx);
-                    }
                 }
             }
         }
@@ -206,25 +186,65 @@ export component SetelanTab inherits Rectangle {
         }
 
         // 7. 5-Language Selector (opens upward)
-        MurupCard {
+        c-language := MurupCard {
             height: 62px;
-            z: root.open-dropdown == 4 ? 50 : 1;
             VerticalLayout {
                 padding: 10px;
                 spacing: 4px;
                 Text { text: strings.language-label; color: MurupTheme.text-secondary; font-size: 11px; font-weight: 600; }
-                MurupSelect {
+                s-language := MurupSelect {
                     model: ["English", "Bahasa Indonesia", "Jawa Ngoko", "Jawa Krama", "Jawa Malangan"];
                     current-index <=> root.language-index;
                     open: root.open-dropdown == 4;
-                    open-upward: true;
                     toggled => { root.open-dropdown = root.open-dropdown == 4 ? 0 : 4; }
-                    selected(idx) => {
-                        root.open-dropdown = 0;
-                        root.select-language(idx);
-                    }
                 }
             }
+        }
+    }
+
+    if root.open-dropdown != 0 : TouchArea {
+        z: 50;
+        clicked => { root.open-dropdown = 0; }
+    }
+
+    if root.open-dropdown != 0 : MurupDropdownPopup {
+        z: 100;
+        x: 10px;
+        width: root.width - 20px;
+        y: root.open-dropdown == 1
+            ? (c-adapter.y + s-adapter.y + s-adapter.height + 4px)
+            : (root.open-dropdown == 2
+                ? (c-medium.y + s-medium.y + s-medium.height + 4px)
+                : (root.open-dropdown == 3
+                    ? (c-timeout.y + s-timeout.y + s-timeout.height + 4px)
+                    : (c-language.y + s-language.y - 4px - self.popup-height)));
+        model: root.open-dropdown == 1
+            ? root.adapters
+            : (root.open-dropdown == 2
+                ? ["Wi-Fi", "Bluetooth"]
+                : (root.open-dropdown == 3
+                    ? [strings.minute-1, strings.minute-3, strings.minute-5]
+                    : ["English", "Bahasa Indonesia", "Jawa Ngoko", "Jawa Krama", "Jawa Malangan"]));
+        current-index: root.open-dropdown == 1
+            ? root.adapter-index
+            : (root.open-dropdown == 2
+                ? root.medium-index
+                : (root.open-dropdown == 3 ? root.timeout-index : root.language-index));
+        item-selected(idx) => {
+            if root.open-dropdown == 1 {
+                root.adapter-index = idx;
+                root.select-adapter(idx);
+            } else if root.open-dropdown == 2 {
+                root.medium-index = idx;
+                root.select-medium(idx);
+            } else if root.open-dropdown == 3 {
+                root.timeout-index = idx;
+                root.select-timeout(idx);
+            } else if root.open-dropdown == 4 {
+                root.language-index = idx;
+                root.select-language(idx);
+            }
+            root.open-dropdown = 0;
         }
     }
 }

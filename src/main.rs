@@ -84,13 +84,21 @@ fn main() -> Result<()> {
     }));
 
     if std::env::args().any(|a| a == "--ui") {
-        open_flyout(&mut state.borrow_mut());
+        let state_open = Rc::clone(&state);
+        Timer::single_shot(Duration::from_millis(0), move || {
+            open_flyout(&mut state_open.borrow_mut());
+        });
     }
 
     let poll_timer = Timer::default();
     let state_poll = Rc::clone(&state);
     poll_timer.start(TimerMode::Repeated, Duration::from_millis(150), move || {
         let mut st = state_poll.borrow_mut();
+        let backdrop = st.cfg.backdrop;
+        let dark = st.cfg.theme == config::ThemeMode::Dark;
+        if let Err(err) = st.ui.ensure_window_configured(backdrop, dark) {
+            eprintln!("[murup] ensure_window_configured failed: {err}");
+        }
         while let Ok(snap) = snap_rx.try_recv() {
             st.latest_snap = snap;
             sync_ui_snapshot(&mut st);

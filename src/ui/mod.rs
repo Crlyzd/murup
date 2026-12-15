@@ -9,7 +9,10 @@ use std::rc::Rc;
 use slint::{ComponentHandle, Global, ModelRc, SharedString, VecModel};
 
 use crate::config::{BackdropMode, ThemeMode};
-use crate::dwm::{apply_window_appearance, begin_window_drag, hwnd_from_slint_window, position_bottom_right};
+use crate::dwm::{
+    apply_window_appearance, begin_window_drag, ensure_interactive_window, hwnd_from_slint_window,
+    position_bottom_right,
+};
 use crate::error::{MurupError, Result};
 use crate::i18n::Language;
 use crate::{ClientRow, MainWindow, MurupTheme};
@@ -23,6 +26,7 @@ pub struct UiController {
     positioned: bool,
     visible: bool,
     last_qr_creds: Option<(String, String)>,
+    last_snapshot: Option<UiSnapshot>,
 }
 
 impl UiController {
@@ -35,6 +39,7 @@ impl UiController {
             positioned: false,
             visible: false,
             last_qr_creds: None,
+            last_snapshot: None,
         };
         controller.apply_strings(Language::En);
         Ok(controller)
@@ -56,25 +61,41 @@ impl UiController {
         apply_window_appearance(hwnd, backdrop, dark)
     }
 
+    /// Completes deferred DWM styling, positioning, and focus once the native `HWND` exists.
+    pub fn ensure_window_configured(&mut self, backdrop: BackdropMode, dark: bool) -> Result<()> {
+        if !self.visible || self.positioned {
+            return Ok(());
+        }
+        let hwnd = match hwnd_from_slint_window(self.window.window()) {
+            Ok(hwnd) => hwnd,
+            // Native HWND is not materialized until winit processes the first event-loop tick.
+            Err(MurupError::Ui(msg)) if msg.contains("unavailable") => return Ok(()),
+            Err(e) => return Err(e),
+        };
+        apply_window_appearance(hwnd, backdrop, dark)?;
+        let size = self.window.window().size();
+        let w = if size.width > 0 { size.width as i32 } else { DEFAULT_WIDTH_PX };
+        let h = if size.height > 0 { size.height as i32 } else { DEFAULT_HEIGHT_PX };
+        position_bottom_right(hwnd, w, h)?;
+        self.positioned = true;
+        ensure_interactive_window(hwnd)
+    }
+
     /// Shows the frosted flyout window and positions it bottom-right on first display.
     pub fn show_flyout(&mut self, backdrop: BackdropMode, dark: bool) -> Result<()> {
         MurupTheme::get(&self.window).set_is_dark(dark);
         self.window
             .show()
             .map_err(|e| MurupError::Ui(format!("failed showing window: {e}")))?;
-
-        let hwnd = hwnd_from_slint_window(self.window.window())?;
-        apply_window_appearance(hwnd, backdrop, dark)?;
+        self.visible = true;
 
         if !self.positioned {
-            let size = self.window.window().size();
-            let w = if size.width > 0 { size.width as i32 } else { DEFAULT_WIDTH_PX };
-            let h = if size.height > 0 { size.height as i32 } else { DEFAULT_HEIGHT_PX };
-            position_bottom_right(hwnd, w, h)?;
-            self.positioned = true;
+            self.ensure_window_configured(backdrop, dark)
+        } else {
+            let hwnd = hwnd_from_slint_window(self.window.window())?;
+            apply_window_appearance(hwnd, backdrop, dark)?;
+            ensure_interactive_window(hwnd)
         }
-        self.visible = true;
-        Ok(())
     }
 
     /// Hides the flyout window back to the system tray without terminating the process.
@@ -88,38 +109,52 @@ impl UiController {
 
     /// Synchronizes state snapshot properties and regenerates the vector QR when credentials change.
     pub fn apply_snapshot(&mut self, snap: &UiSnapshot) -> Result<()> {
-        self.window.set_hotspot_active(snap.hotspot_active);
-        self.window.set_status_countdown(snap.status_countdown.clone().into());
-        self.window.set_ssid(snap.ssid.clone().into());
-        self.window.set_password(snap.password.clone().into());
-        self.window.set_band_index(snap.band_index);
-        self.window.set_max_clients(snap.max_clients);
+        if self.last_snapshot.as_ref() == Some(snap) {
+            return Ok(());
+        }
+        let prev = self.last_snapshot.as_ref();
+        macro_rules! set_if_changed {
+            ($field:ident, $setter:ident, $val:expr) => {
+                if prev.is_none_or(|p| p.$field != snap.$field) {
+                    self.window.$setter($val);
+                }
+            };
+        }
 
-        let rows: Vec<ClientRow> = snap
-            .clients
-            .iter()
-            .map(|c| ClientRow {
-                hostname: c.hostname.clone().into(),
-                ip: c.ip.clone().into(),
-                mac: c.mac.clone().into(),
-            })
-            .collect();
-        self.window.set_clients(ModelRc::new(Rc::new(VecModel::from(rows))));
+        set_if_changed!(hotspot_active, set_hotspot_active, snap.hotspot_active);
+        set_if_changed!(status_countdown, set_status_countdown, snap.status_countdown.clone().into());
+        set_if_changed!(ssid, set_ssid, snap.ssid.clone().into());
+        set_if_changed!(password, set_password, snap.password.clone().into());
+        set_if_changed!(band_index, set_band_index, snap.band_index);
+        set_if_changed!(max_clients, set_max_clients, snap.max_clients);
 
-        let adapters: Vec<SharedString> = snap.adapters.iter().cloned().map(Into::into).collect();
-        self.window.set_adapters(ModelRc::new(Rc::new(VecModel::from(adapters))));
-        self.window.set_adapter_index(snap.selected_adapter_index);
-        self.window.set_medium_index(snap.medium_index);
-        self.window.set_powersave_override(snap.powersave_override);
-        self.window.set_auto_start(snap.auto_start);
-        self.window.set_timeout_index(snap.timeout_index);
-        self.window.set_backdrop_index(match snap.backdrop {
-            BackdropMode::Acrylic => 0,
-            BackdropMode::Mica => 1,
-        });
-        self.window.set_language_index(snap.language.to_index() as i32);
-        self.window.set_telemetry_label(telemetry_text(snap.backdrop).into());
-        MurupTheme::get(&self.window).set_is_dark(snap.theme == ThemeMode::Dark);
+        if prev.is_none_or(|p| p.clients != snap.clients) {
+            let rows: Vec<ClientRow> = snap
+                .clients
+                .iter()
+                .map(|c| ClientRow { hostname: c.hostname.clone().into(), ip: c.ip.clone().into(), mac: c.mac.clone().into() })
+                .collect();
+            self.window.set_clients(ModelRc::new(Rc::new(VecModel::from(rows))));
+        }
+
+        if prev.is_none_or(|p| p.adapters != snap.adapters) {
+            let adapters: Vec<SharedString> = snap.adapters.iter().cloned().map(Into::into).collect();
+            self.window.set_adapters(ModelRc::new(Rc::new(VecModel::from(adapters))));
+        }
+        set_if_changed!(selected_adapter_index, set_adapter_index, snap.selected_adapter_index);
+        set_if_changed!(medium_index, set_medium_index, snap.medium_index);
+        set_if_changed!(powersave_override, set_powersave_override, snap.powersave_override);
+        set_if_changed!(auto_start, set_auto_start, snap.auto_start);
+        set_if_changed!(timeout_index, set_timeout_index, snap.timeout_index);
+        if prev.is_none_or(|p| p.backdrop != snap.backdrop) {
+            let idx = if snap.backdrop == BackdropMode::Mica { 1 } else { 0 };
+            self.window.set_backdrop_index(idx);
+            self.window.set_telemetry_label(telemetry_text(snap.backdrop).into());
+        }
+        set_if_changed!(language, set_language_index, snap.language.to_index() as i32);
+        if prev.is_none_or(|p| p.theme != snap.theme) {
+            MurupTheme::get(&self.window).set_is_dark(snap.theme == ThemeMode::Dark);
+        }
 
         let creds = (snap.ssid.clone(), snap.password.clone());
         if self.last_qr_creds.as_ref() != Some(&creds) {
@@ -129,6 +164,7 @@ impl UiController {
             self.last_qr_creds = Some(creds);
         }
 
+        self.last_snapshot = Some(snap.clone());
         Ok(())
     }
 
@@ -136,6 +172,8 @@ impl UiController {
     pub fn wire_callbacks(&self, on_action: impl Fn(UiAction) + Clone + 'static) {
         let weak_drag = self.window.as_weak();
         self.window.on_begin_drag(move || {
+            #[cfg(debug_assertions)]
+            eprintln!("[murup] ui callback: begin_drag");
             if let Some(w) = weak_drag.upgrade() {
                 if let Ok(hwnd) = hwnd_from_slint_window(w.window()) {
                     let _ = begin_window_drag(hwnd);
@@ -148,13 +186,25 @@ impl UiController {
         });
 
         let a = on_action.clone();
-        self.window.on_minimize_window(move || a(UiAction::MinimizeWindow));
+        self.window.on_minimize_window(move || {
+            #[cfg(debug_assertions)]
+            eprintln!("[murup] ui callback: minimize_window");
+            a(UiAction::MinimizeWindow);
+        });
 
         let a = on_action.clone();
-        self.window.on_close_to_tray(move || a(UiAction::HideToTray));
+        self.window.on_close_to_tray(move || {
+            #[cfg(debug_assertions)]
+            eprintln!("[murup] ui callback: close_to_tray");
+            a(UiAction::HideToTray);
+        });
 
         let a = on_action.clone();
-        self.window.on_toggle_hotspot(move |on| a(UiAction::ToggleHotspot(on)));
+        self.window.on_toggle_hotspot(move |on| {
+            #[cfg(debug_assertions)]
+            eprintln!("[murup] ui callback: toggle_hotspot({on})");
+            a(UiAction::ToggleHotspot(on));
+        });
 
         let a = on_action.clone();
         self.window.on_save_identity(move |ssid, password, band_index| {
