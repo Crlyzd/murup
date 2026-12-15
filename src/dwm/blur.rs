@@ -65,7 +65,7 @@ pub fn hwnd_from_slint_window(window: &slint::Window) -> Result<HWND> {
     }
 }
 
-/// Applies frosted Acrylic/Mica backdrop, rounded corners, and dark/light DWM frame.
+/// Applies initial DWM frame setup, rounded corners, and backdrop/theme styling.
 pub fn apply_window_appearance(hwnd: HWND, backdrop: BackdropMode, dark: bool) -> Result<()> {
     if hwnd.0.is_null() {
         return Err(MurupError::Win32 {
@@ -88,6 +88,18 @@ pub fn apply_window_appearance(hwnd: HWND, backdrop: BackdropMode, dark: bool) -
             size_of::<DWM_WINDOW_CORNER_PREFERENCE>() as u32,
         )
     };
+
+    update_window_appearance(hwnd, backdrop, dark)
+}
+
+/// Updates only DWM backdrop mode and dark/light frame flag without resetting the extended frame.
+pub fn update_window_appearance(hwnd: HWND, backdrop: BackdropMode, dark: bool) -> Result<()> {
+    if hwnd.0.is_null() {
+        return Err(MurupError::Win32 {
+            context: "update_window_appearance",
+            detail: "HWND is null".into(),
+        });
+    }
 
     let dark_flag: BOOL = if dark { TRUE } else { FALSE };
     // SAFETY: `hwnd` is non-null and `dark_flag` is a valid stack-allocated BOOL.
