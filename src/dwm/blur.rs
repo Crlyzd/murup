@@ -1,5 +1,6 @@
 use std::ffi::c_void;
 use std::mem::size_of;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::core::{s, w, HRESULT};
@@ -22,6 +23,8 @@ const DWM_BACKDROP_MICA_ALT: i32 = 4;
 const DWM_BACKDROP_ACRYLIC: i32 = 3;
 const WCA_ACCENT_POLICY: u32 = 19;
 const ACCENT_ENABLE_ACRYLICBLURBEHIND: u32 = 4;
+
+static SYSTEM_BACKDROP_SUPPORTED: AtomicBool = AtomicBool::new(true);
 
 #[repr(C)]
 struct Margins {
@@ -92,41 +95,54 @@ pub fn apply_window_appearance(hwnd: HWND, backdrop: BackdropMode, dark: bool) -
     update_window_appearance(hwnd, backdrop, dark)
 }
 
-/// Updates only DWM backdrop mode and dark/light frame flag without resetting the extended frame.
+/// Updates DWM backdrop mode and dark/light frame flag without resetting the extended frame.
 pub fn update_window_appearance(hwnd: HWND, backdrop: BackdropMode, dark: bool) -> Result<()> {
+    update_window_appearance_delta(hwnd, backdrop, dark, true, true)
+}
+
+/// Updates only the changed DWM appearance attributes (theme polarity and/or backdrop material).
+pub fn update_window_appearance_delta(
+    hwnd: HWND, backdrop: BackdropMode, dark: bool, backdrop_changed: bool, dark_changed: bool,
+) -> Result<()> {
     if hwnd.0.is_null() {
         return Err(MurupError::Win32 {
-            context: "update_window_appearance",
-            detail: "HWND is null".into(),
+            context: "update_window_appearance_delta", detail: "HWND is null".into(),
         });
     }
 
-    let dark_flag: BOOL = if dark { TRUE } else { FALSE };
-    // SAFETY: `hwnd` is non-null and `dark_flag` is a valid stack-allocated BOOL.
-    let _ = unsafe {
-        DwmSetWindowAttribute(
-            hwnd,
-            DWMWA_USE_IMMERSIVE_DARK_MODE,
-            (&dark_flag as *const BOOL).cast(),
-            size_of::<BOOL>() as u32,
-        )
-    };
+    if dark_changed {
+        let dark_flag: BOOL = if dark { TRUE } else { FALSE };
+        // SAFETY: `hwnd` is non-null and `dark_flag` is a valid stack-allocated BOOL.
+        let _ = unsafe {
+            DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_USE_IMMERSIVE_DARK_MODE,
+                (&dark_flag as *const BOOL).cast(),
+                size_of::<BOOL>() as u32,
+            )
+        };
+    }
 
-    let backdrop_val = match backdrop {
-        BackdropMode::Acrylic => DWM_BACKDROP_ACRYLIC,
-        BackdropMode::MicaAlt => DWM_BACKDROP_MICA_ALT,
-    };
-    // SAFETY: `hwnd` is non-null and `backdrop_val` is a valid stack-allocated i32.
-    let backdrop_res = unsafe {
-        DwmSetWindowAttribute(
-            hwnd,
-            DWMWA_SYSTEMBACKDROP_TYPE,
-            (&backdrop_val as *const i32).cast(),
-            size_of::<i32>() as u32,
-        )
-    };
-
-    if backdrop_res.is_err() {
+    if backdrop_changed {
+        let backdrop_val = match backdrop {
+            BackdropMode::Acrylic => DWM_BACKDROP_ACRYLIC,
+            BackdropMode::MicaAlt => DWM_BACKDROP_MICA_ALT,
+        };
+        // SAFETY: `hwnd` is non-null and `backdrop_val` is a valid stack-allocated i32.
+        let backdrop_res = unsafe {
+            DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_SYSTEMBACKDROP_TYPE,
+                (&backdrop_val as *const i32).cast(),
+                size_of::<i32>() as u32,
+            )
+        };
+        let supported = backdrop_res.is_ok();
+        SYSTEM_BACKDROP_SUPPORTED.store(supported, Ordering::Relaxed);
+        if !supported {
+            apply_win10_acrylic_fallback(hwnd, dark);
+        }
+    } else if dark_changed && !SYSTEM_BACKDROP_SUPPORTED.load(Ordering::Relaxed) {
         apply_win10_acrylic_fallback(hwnd, dark);
     }
 
