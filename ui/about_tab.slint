@@ -56,11 +56,25 @@ export component AboutTab inherits Rectangle {
             HorizontalLayout {
                 alignment: center;
                 Rectangle {
-                    width: 46px; height: 46px; border-radius: 23px; background: MurupTheme.accent-soft;
+                    width: 46px; height: 46px; border-radius: 12px;
+                    background: hero-ta.has-hover ? #ff7a1a42 : MurupTheme.accent-soft;
+                    border-width: 1px;
+                    border-color: hero-ta.has-hover ? MurupTheme.accent : transparent;
+                    animate background, border-color { duration: 140ms; easing: ease-out; }
+
+                    property <float> flame-scale: hero-ta.has-hover ? 1.12 : 1.0;
+                    animate flame-scale { duration: 140ms; easing: ease-out; }
+
                     Path {
-                        x: 9px; y: 8px; width: 28px; height: 30px; viewbox-width: 24; viewbox-height: 24; fill: MurupTheme.accent;
-                        commands: "M13.5 0.67s0.74 2.65 0.74 4.8c0 2.06-1.35 3.73-3.41 3.73-2.07 0-3.63-1.67-3.63-3.73l0.03-0.36C5.21 7.51 4 10.62 4 14c0 4.42 3.58 8 8 8s8-3.58 8-8C20 8.61 17.41 3.8 13.5 0.67zM11.71 19c-1.78 0-3.22-1.4-3.22-3.14 0-1.62 1.05-2.76 2.81-3.12 1.77-0.36 3.6-1.21 4.62-2.58 0.39 1.29 0.59 2.65 0.59 4.04 0 2.65-2.15 4.8-4.8 4.8z";
+                        width: 28px * parent.flame-scale;
+                        height: 30px * parent.flame-scale;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2 - 1px;
+                        viewbox-width: 24; viewbox-height: 24;
+                        fill: hero-ta.has-hover ? MurupTheme.accent-hover : MurupTheme.accent;
+                        commands: "M13.5 0.67s0.74 2.65 0.74 4.8c0 2.06-1.35 3.73-3.41 3.73-2.07 0-3.63-1.67-3.63-3.73l0.03-0.36C5.21 7.51 4 10.62 4 14c0 4.42 3.58 8 8 8s8-3.58 8-8C20 8.61 17.41 3.8 13.5 0.67z";
                     }
+                    hero-ta := TouchArea {}
                 }
             }
 
@@ -145,9 +159,18 @@ export component AboutTab inherits Rectangle {
 
                 Text { text: strings.made-by; color: MurupTheme.text-secondary; font-size: 12px; vertical-alignment: center; }
 
-                TouchArea {
+                author-ta := TouchArea {
                     mouse-cursor: pointer; clicked => { root.open-link("author"); }
-                    Text { text: "Kaleksanan Bagus"; color: MurupTheme.accent; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+                    Text {
+                        text: "Kaleksanan Bagus";
+                        color: author-ta.has-hover ? MurupTheme.accent-hover : MurupTheme.accent;
+                        font-size: 12px; font-weight: 700; vertical-alignment: center;
+                    }
+                    Rectangle {
+                        y: parent.height - 3px; width: parent.width; height: 1px;
+                        background: MurupTheme.accent-hover;
+                        visible: author-ta.has-hover;
+                    }
                 }
             }
         }

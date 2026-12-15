@@ -116,9 +116,13 @@ export component MurupPillButton inherits Rectangle {
 
     height: 30px;
     border-radius: 8px;
-    background: root.active ? MurupTheme.accent : (ta.has-hover ? MurupTheme.hover-bg : MurupTheme.input-bg);
+    background: root.active
+        ? (ta.has-hover ? MurupTheme.accent-hover : MurupTheme.accent)
+        : (ta.has-hover ? MurupTheme.hover-bg : MurupTheme.input-bg);
     border-width: 1px;
-    border-color: root.active ? MurupTheme.accent : MurupTheme.card-border;
+    border-color: root.active
+        ? (ta.has-hover ? MurupTheme.accent-hover : MurupTheme.accent)
+        : MurupTheme.card-border;
 
     Text {
         x: 6px;
