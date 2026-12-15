@@ -49,9 +49,10 @@ export component MainWindow inherits Window {
 
     Rectangle {
         width: parent.width; height: parent.height;
-        border-radius: 12px;
+        border-radius: MurupTheme.native-rounded-corners ? 0px : 12px;
         background: MurupTheme.window-tint;
-        border-width: 1px; border-color: MurupTheme.window-border;
+        border-width: MurupTheme.native-rounded-corners ? 0px : 1px;
+        border-color: MurupTheme.window-border;
 
         VerticalLayout {
             padding: 12px;

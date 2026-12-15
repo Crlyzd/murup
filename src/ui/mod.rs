@@ -6,15 +6,15 @@ pub mod types;
 
 pub use types::{to_ui_strings, UiAction, UiClientRow, UiSnapshot};
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use slint::{ComponentHandle, PhysicalPosition};
 
 use crate::config::BackdropMode;
 use crate::dwm::{
-    apply_window_appearance, compute_bottom_right_coords, ensure_interactive_window,
-    hwnd_from_slint_window, position_bottom_right, trim_working_set,
-    update_window_appearance_delta,
+    compute_bottom_right_coords, ensure_interactive_window, hwnd_from_slint_window,
+    restore_window_backdrop, trim_working_set, update_window_appearance_delta,
 };
 use crate::error::{MurupError, Result};
 use crate::i18n::Language;
@@ -28,11 +28,12 @@ pub struct UiController {
     window: Option<MainWindow>,
     on_action: Option<Rc<dyn Fn(UiAction)>>,
     pending_lang: Language,
-    positioned: bool,
+    configured: Rc<Cell<bool>>,
+    pending_appearance: Rc<Cell<(BackdropMode, bool)>>,
     visible: bool,
     last_qr_creds: Option<(String, String)>,
     last_snapshot: Option<UiSnapshot>,
-    last_dwm_appearance: Option<(BackdropMode, bool)>,
+    last_dwm_appearance: Rc<Cell<Option<(BackdropMode, bool)>>>,
 }
 
 impl UiController {
@@ -42,11 +43,12 @@ impl UiController {
             window: None,
             on_action: None,
             pending_lang: Language::En,
-            positioned: false,
+            configured: Rc::new(Cell::new(false)),
+            pending_appearance: Rc::new(Cell::new((BackdropMode::Acrylic, true))),
             visible: false,
             last_qr_creds: None,
             last_snapshot: None,
-            last_dwm_appearance: None,
+            last_dwm_appearance: Rc::new(Cell::new(None)),
         })
     }
 
@@ -68,13 +70,13 @@ impl UiController {
         backdrop: BackdropMode,
         dark: bool,
     ) -> Result<()> {
-        let (bc, dc) = match self.last_dwm_appearance {
+        let (bc, dc) = match self.last_dwm_appearance.get() {
             Some((pb, pd)) => (pb != backdrop, pd != dark),
             None => (true, true),
         };
         if bc || dc {
             update_window_appearance_delta(hwnd, backdrop, dark, bc, dc)?;
-            self.last_dwm_appearance = Some((backdrop, dark));
+            self.last_dwm_appearance.set(Some((backdrop, dark)));
         }
         Ok(())
     }
@@ -86,7 +88,7 @@ impl UiController {
         };
         snapshot::sync_theme_to_window(window, backdrop, dark);
         window.window().request_redraw();
-        if self.last_dwm_appearance == Some((backdrop, dark)) {
+        if self.last_dwm_appearance.get() == Some((backdrop, dark)) {
             return Ok(());
         }
         let hwnd = hwnd_from_slint_window(window.window())?;
@@ -95,7 +97,8 @@ impl UiController {
 
     /// Completes deferred DWM styling, positioning, and focus once the native `HWND` exists.
     pub fn ensure_window_configured(&mut self, backdrop: BackdropMode, dark: bool) -> Result<()> {
-        if !self.visible || self.positioned {
+        self.pending_appearance.set((backdrop, dark));
+        if !self.visible || self.configured.get() {
             return Ok(());
         }
         let Some(window) = &self.window else {
@@ -107,14 +110,18 @@ impl UiController {
             Err(MurupError::Ui(msg)) if msg.contains("unavailable") => return Ok(()),
             Err(e) => return Err(e),
         };
-        apply_window_appearance(hwnd, backdrop, dark)?;
-        self.last_dwm_appearance = Some((backdrop, dark));
-        let size = window.window().size();
-        let w = if size.width > 0 { size.width as i32 } else { DEFAULT_WIDTH_PX };
-        let h = if size.height > 0 { size.height as i32 } else { DEFAULT_HEIGHT_PX };
-        position_bottom_right(hwnd, w, h)?;
-        self.positioned = true;
-        ensure_interactive_window(hwnd)
+        snapshot::configure_native_window(
+            window.window(),
+            hwnd,
+            backdrop,
+            dark,
+            DEFAULT_WIDTH_PX,
+            DEFAULT_HEIGHT_PX,
+        )?;
+        self.configured.set(true);
+        self.last_dwm_appearance.set(Some((backdrop, dark)));
+        snapshot::sync_theme_to_window(window, backdrop, dark);
+        Ok(())
     }
 
     fn ensure_window_created(&mut self) -> Result<()> {
@@ -123,6 +130,14 @@ impl UiController {
         }
         let window =
             MainWindow::new().map_err(|e| MurupError::Ui(format!("Slint init failed: {e}")))?;
+        snapshot::attach_window_event_hook(
+            &window,
+            Rc::clone(&self.configured),
+            Rc::clone(&self.pending_appearance),
+            Rc::clone(&self.last_dwm_appearance),
+            DEFAULT_WIDTH_PX,
+            DEFAULT_HEIGHT_PX,
+        );
         window.set_strings(to_ui_strings(self.pending_lang.strings()));
         if let Some(cb) = &self.on_action {
             callbacks::bind_window_callbacks(&window, cb);
@@ -138,6 +153,7 @@ impl UiController {
         dark: bool,
         initial_snap: Option<&UiSnapshot>,
     ) -> Result<()> {
+        self.pending_appearance.set((backdrop, dark));
         self.ensure_window_created()?;
         if let Some(window) = &self.window {
             snapshot::sync_theme_to_window(window, backdrop, dark);
@@ -149,7 +165,7 @@ impl UiController {
                     &mut self.last_qr_creds,
                 )?;
             }
-            if !self.positioned {
+            if !self.configured.get() {
                 let scale = window.window().scale_factor().max(1.0);
                 let w = (DEFAULT_WIDTH_PX as f32 * scale).round() as i32;
                 let h = (DEFAULT_HEIGHT_PX as f32 * scale).round() as i32;
@@ -163,14 +179,16 @@ impl UiController {
         }
         self.visible = true;
 
-        if !self.positioned {
+        if !self.configured.get() {
             self.ensure_window_configured(backdrop, dark)
         } else {
             let Some(window) = &self.window else {
                 return Ok(());
             };
             let hwnd = hwnd_from_slint_window(window.window())?;
-            self.apply_dwm_delta(hwnd, backdrop, dark)?;
+            restore_window_backdrop(hwnd, backdrop, dark)?;
+            self.last_dwm_appearance.set(Some((backdrop, dark)));
+            window.window().request_redraw();
             ensure_interactive_window(hwnd)
         }
     }

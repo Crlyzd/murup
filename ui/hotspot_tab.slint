@@ -1,4 +1,4 @@
-import { MurupTheme, MurupCard, MurupSwitch, MurupPillButton, UiStrings, ClientRow } from "theme.slint";
+import { MurupTheme, MurupCard, MurupSwitch, MurupPillButton, MurupAccentBadge, UiStrings, ClientRow } from "theme.slint";
 
 export component HotspotTab inherits VerticalLayout {
     in property <UiStrings> strings;
@@ -147,12 +147,11 @@ export component HotspotTab inherits VerticalLayout {
                         text: strings.band-label; color: MurupTheme.text-muted;
                         font-size: 10px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1;
                     }
-                    if !root.editing : Rectangle {
-                        width: 72px; height: 22px; border-radius: 6px; background: MurupTheme.accent-soft;
-                        Text {
-                            text: root.band-index == 1 ? "5 GHz" : "2.4 GHz";
-                            color: MurupTheme.accent; font-size: 11px; font-weight: 700;
-                            horizontal-alignment: center; vertical-alignment: center;
+                    if !root.editing : VerticalLayout {
+                        alignment: center;
+                        MurupAccentBadge {
+                            height: 22px; min-badge-width: 72px; badge-radius: 6px;
+                            label: root.band-index == 1 ? "5 GHz" : "2.4 GHz";
                         }
                     }
                     if root.editing : HorizontalLayout {
@@ -203,13 +202,8 @@ export component HotspotTab inherits VerticalLayout {
                     font-size: 13px; font-weight: 700; vertical-alignment: center;
                     horizontal-stretch: 1; overflow: elide;
                 }
-                Rectangle {
-                    width: 78px; height: 19px; border-radius: 10px; background: MurupTheme.accent-soft;
-                    Text {
-                        text: root.clients.length + " " + strings.clients-of-word + " " + root.max-clients;
-                        color: MurupTheme.accent; font-size: 11px; font-weight: 700;
-                        horizontal-alignment: center; vertical-alignment: center;
-                    }
+                MurupAccentBadge {
+                    label: root.clients.length + " " + strings.clients-of-word + " " + root.max-clients;
                 }
             }
 
@@ -227,19 +221,22 @@ export component HotspotTab inherits VerticalLayout {
                 Text { text: strings.empty-clients; color: MurupTheme.text-muted; font-size: 12px; horizontal-alignment: center; }
             }
 
-            if root.clients.length > 0 : Flickable {
+            if root.clients.length > 0 : Rectangle {
                 vertical-stretch: 1;
-                content-height: root.clients.length * 26px;
-                VerticalLayout {
-                    for row in root.clients : Rectangle {
-                        height: 26px;
-                        border-radius: 6px;
-                        HorizontalLayout {
-                            x: 0px; width: parent.width; height: parent.height;
-                            padding-left: 6px; padding-right: 6px; spacing: 6px;
-                            Text { text: row.hostname; color: MurupTheme.text-primary; font-size: 11px; font-weight: 500; vertical-alignment: center; width: (parent.width - 24px) * 0.42; overflow: elide; }
-                            Text { text: row.ip; color: MurupTheme.text-secondary; font-size: 11px; vertical-alignment: center; width: (parent.width - 24px) * 0.30; overflow: elide; }
-                            Text { text: row.mac; color: MurupTheme.text-muted; font-size: 10px; vertical-alignment: center; width: (parent.width - 24px) * 0.28; horizontal-alignment: right; overflow: elide; }
+                Flickable {
+                    x: 0px; y: 0px; width: parent.width; height: parent.height;
+                    content-height: root.clients.length * 26px;
+                    VerticalLayout {
+                        for row in root.clients : Rectangle {
+                            height: 26px;
+                            border-radius: 6px;
+                            HorizontalLayout {
+                                x: 0px; width: parent.width; height: parent.height;
+                                padding-left: 6px; padding-right: 6px; spacing: 6px;
+                                Text { text: row.hostname; color: MurupTheme.text-primary; font-size: 11px; font-weight: 500; vertical-alignment: center; width: (parent.width - 24px) * 0.42; overflow: elide; }
+                                Text { text: row.ip; color: MurupTheme.text-secondary; font-size: 11px; vertical-alignment: center; width: (parent.width - 24px) * 0.30; overflow: elide; }
+                                Text { text: row.mac; color: MurupTheme.text-muted; font-size: 10px; vertical-alignment: center; width: (parent.width - 24px) * 0.28; horizontal-alignment: right; overflow: elide; }
+                            }
                         }
                     }
                 }

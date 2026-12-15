@@ -1,8 +1,14 @@
+use std::cell::Cell;
 use std::rc::Rc;
 
-use slint::{Global, ModelRc, SharedString, VecModel};
+use slint::winit_030::{EventResult, WinitWindowAccessor};
+use slint::{ComponentHandle, Global, ModelRc, SharedString, VecModel};
 
 use crate::config::{BackdropMode, ThemeMode};
+use crate::dwm::{
+    apply_window_appearance, ensure_interactive_window, hwnd_from_slint_window,
+    position_bottom_right,
+};
 use crate::error::Result;
 use crate::ui::qr;
 use crate::ui::UiSnapshot;
@@ -18,6 +24,52 @@ pub fn sync_theme_to_window(window: &MainWindow, backdrop: BackdropMode, dark: b
     let theme = MurupTheme::get(window);
     theme.set_is_dark(dark);
     theme.set_is_acrylic(backdrop == BackdropMode::Acrylic);
+    theme.set_native_rounded_corners(crate::dwm::has_native_rounded_corners());
+}
+
+/// Applies DWM framing, bottom-right positioning, and interactivity on first `HWND` creation.
+pub fn configure_native_window(
+    slint_win: &slint::Window,
+    hwnd: windows::Win32::Foundation::HWND,
+    backdrop: BackdropMode,
+    dark: bool,
+    default_w: i32,
+    default_h: i32,
+) -> Result<()> {
+    apply_window_appearance(hwnd, backdrop, dark)?;
+    let size = slint_win.size();
+    let w = if size.width > 0 { size.width as i32 } else { default_w };
+    let h = if size.height > 0 { size.height as i32 } else { default_h };
+    position_bottom_right(hwnd, w, h)?;
+    ensure_interactive_window(hwnd)
+}
+
+/// Registers a winit event hook so DWM framing & caption stripping run the instant `HWND` exists.
+pub fn attach_window_event_hook(
+    window: &MainWindow,
+    configured: Rc<Cell<bool>>,
+    pending: Rc<Cell<(BackdropMode, bool)>>,
+    last_dwm: Rc<Cell<Option<(BackdropMode, bool)>>>,
+    default_w: i32,
+    default_h: i32,
+) {
+    let weak = window.as_weak();
+    window.window().on_winit_window_event(move |slint_win, _ev| {
+        if !configured.get() {
+            if let Ok(hwnd) = hwnd_from_slint_window(slint_win) {
+                let (b, d) = pending.get();
+                if configure_native_window(slint_win, hwnd, b, d, default_w, default_h).is_ok() {
+                    configured.set(true);
+                    last_dwm.set(Some((b, d)));
+                    if let Some(mw) = weak.upgrade() {
+                        sync_theme_to_window(&mw, b, d);
+                    }
+                    slint_win.request_redraw();
+                }
+            }
+        }
+        EventResult::Propagate
+    });
 }
 
 /// Diff-applies `UiSnapshot` properties and regenerates the Wi-Fi QR image when credentials change.

@@ -4,20 +4,22 @@ export { UiStrings, ClientRow }
 export global MurupTheme {
     in-out property <bool> is-dark: true;
     in-out property <bool> is-acrylic: true;
+    in-out property <bool> native-rounded-corners: true;
 
-    out property <color> window-tint: is-acrylic ? (is-dark ? #1113192e : #f4f6fb38) : (is-dark ? #11131942 : #f4f6fb58);
+    out property <color> window-tint: is-acrylic ? (is-dark ? #1113192e : #f4f6fb38) : (is-dark ? #1c202b18 : #f4f6fb58);
     out property <color> window-border: is-acrylic ? (is-dark ? #ffffff2a : #0f172a24) : (is-dark ? #ffffff24 : #0f172a20);
-    out property <color> card-bg: is-acrylic ? (is-dark ? #1b1e2848 : #ffffff52) : (is-dark ? #1b1e2858 : #ffffff6c);
+    out property <color> card-bg: is-acrylic ? (is-dark ? #1b1e2848 : #ffffff52) : (is-dark ? #ffffff10 : #ffffff6c);
     out property <color> card-border: is-acrylic ? (is-dark ? #ffffff22 : #0f172a20) : (is-dark ? #ffffff1c : #0f172a1a);
-    out property <color> input-bg: is-acrylic ? (is-dark ? #0e101660 : #eef1f770) : (is-dark ? #0e101670 : #eef1f788);
+    out property <color> input-bg: is-acrylic ? (is-dark ? #0e101660 : #eef1f770) : (is-dark ? #0e101644 : #eef1f788);
     out property <color> dropdown-bg: is-dark ? #1c202b : #ffffff;
     out property <color> hover-bg: is-dark ? #ffffff14 : #0f172a0e;
     out property <color> text-primary: is-dark ? #f5f7fa : #0f172a;
     out property <color> text-secondary: is-dark ? #aeb6c4 : #475569;
     out property <color> text-muted: is-dark ? #7c8596 : #64748b;
-    out property <color> accent: #ff7a1a;
-    out property <color> accent-hover: #ff923f;
-    out property <color> accent-soft: is-dark ? #ff7a1a2a : #ff7a1a20;
+    out property <color> accent: (is-acrylic && !is-dark) ? #c64d00 : #ff7a1a;
+    out property <color> accent-hover: (is-acrylic && !is-dark) ? #da5d0e : #ff923f;
+    out property <color> accent-soft: is-dark ? #ff7a1a2a : (is-acrylic ? #c64d0026 : #ff7a1a20);
+    out property <color> accent-text: (is-acrylic && !is-dark) ? #963500 : accent;
     out property <color> success: #22c55e;
     out property <color> danger: #ef4444;
     out property <color> switch-off: is-dark ? #ffffff26 : #0f172a26;
@@ -189,7 +191,7 @@ export component MurupDropdownPopup inherits Rectangle {
                     width: parent.width - 16px;
                     height: parent.height;
                     text: label;
-                    color: idx == root.current-index ? MurupTheme.accent : MurupTheme.text-primary;
+                    color: idx == root.current-index ? MurupTheme.accent-text : MurupTheme.text-primary;
                     font-size: 12px;
                     font-weight: idx == root.current-index ? 600 : 400;
                     vertical-alignment: center;
@@ -201,6 +203,34 @@ export component MurupDropdownPopup inherits Rectangle {
                     clicked => { root.item-selected(idx); }
                 }
             }
+        }
+    }
+}
+
+export component MurupAccentBadge inherits Rectangle {
+    in property <string> label;
+    in property <length> badge-radius: 10px;
+    in property <length> min-badge-width: 78px;
+
+    min-width: root.min-badge-width;
+    height: 20px;
+    horizontal-stretch: 0;
+    border-radius: root.badge-radius;
+    background: MurupTheme.accent-soft;
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        padding-bottom: 3px;
+
+        Text {
+            text: root.label;
+            color: MurupTheme.accent-text;
+            font-size: 11px;
+            font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
         }
     }
 }
