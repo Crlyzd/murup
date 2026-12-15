@@ -261,3 +261,12 @@
 - **Verification**:
   - `.\build.ps1 -Check -NoPause`: Exited `0` (**19 passed, 0 failed** in `cargo test`, `cargo clippy` clean, and `[Check 3/3]` `<= 250`-line & zero-`unwrap`/`expect` governance audit passed).
 
+## Session 21 — 2026-12-16: `README.md`, `v0.1.0` Release Notes Artifact & Global `D:\` Repo Map
+- **Documentation Added ([README.md](README.md))**:
+  - Authored root `README.md` matching Murup's live codebase (`Cargo.toml`, `build.ps1`, `build.rs`, `src/`, `ui/`, `LICENSE`) and styled after `D:\Bukaake\Bukaake\README.md` (centered hero & badges, Javanese *Murup* etymology note, feature breakdown, `--ui` & `%APPDATA%\Murup\config.toml` schema, system requirements, `build.ps1` commands, architecture map, creator/support links matching `src/ui/links.rs`, and GPL-3.0 footer), resolving the `https://github.com/Crlyzd/murup#readme` target for the About tab's Documentation button.
+- **Release Notes Artifact (`release_notes_v0.1.0.md`)**:
+  - Drafted `v0.1.0` release notes exclusively in the Antigravity task artifact directory (`release_notes_v0.1.0.md`) following `D:\Bukaake\Bukaake\AGENTS.md` (*Strict Release Notes Protocol*: 4-part `Title` / `Target` / `Summary` / `Detailed Changes`, zero `>` blockquotes, zero download links, casual icon-led Summary, and objective emoji-free technical Detailed Changes covering `15e63c6..df0cbb5`).
+- **Global Agent Repository Map (`C:\Users\kalek\.gemini\config\AGENTS.md`)**:
+  - Added global `AGENTS.md` documenting that all user repositories reside under `D:\` (listing `D:\murup`, `D:\Bukaake\Bukaake`, `D:\Cathet`, `D:\ALitken`, `D:\Flying Lyrics`, etc.).
+
+
