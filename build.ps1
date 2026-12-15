@@ -183,6 +183,24 @@ function Invoke-LiveWatch {
     }
 }
 
+function Test-Arm64MsvcTools {
+    if ($env:VCToolsInstallDir -and (Test-Path (Join-Path $env:VCToolsInstallDir "lib\arm64"))) { return $true }
+    $roots = @($env:ProgramFiles, ${env:ProgramFiles(x86)}) | Where-Object { $_ }
+    foreach ($root in $roots) {
+        if (Test-Path (Join-Path $root "Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\lib\arm64")) { return $true }
+    }
+    $vswhere = if (${env:ProgramFiles(x86)}) { Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe" } else { $null }
+    if ($vswhere -and (Test-Path $vswhere)) {
+        $installPaths = @(& $vswhere -all -products * -property installationPath 2>$null)
+        if ($LASTEXITCODE -eq 0) {
+            foreach ($p in $installPaths) {
+                if ($p -and (Test-Path (Join-Path $p "VC\Tools\MSVC\*\lib\arm64"))) { return $true }
+            }
+        }
+    }
+    return $false
+}
+
 function Invoke-CompileTarget([string]$triple, [string]$label, [string]$outFile, [string]$cargoProfile = "release") {
     Stop-ActiveProcesses; Confirm-Target $triple
     Write-Host "`n>>> Compiling ($cargoProfile) for $label ($triple)..." -ForegroundColor Yellow
@@ -194,7 +212,9 @@ function Invoke-CompileTarget([string]$triple, [string]$label, [string]$outFile,
         }
         Invoke-Cargo @("build", "--profile", $cargoProfile, "--target", $triple)
         if ($LASTEXITCODE -ne 0) {
-            if ($triple -eq "aarch64-pc-windows-msvc") { Write-Host "[HINT] ARM64 cross-compile requires Visual Studio 'MSVC v143 - VS 2022 C++ ARM64 build tools'." -ForegroundColor Yellow }
+            if ($triple -eq "aarch64-pc-windows-msvc" -and -not (Test-Arm64MsvcTools)) {
+                Write-Host "[HINT] ARM64 cross-compile requires Visual Studio 'MSVC v143 - VS 2022 C++ ARM64 build tools'." -ForegroundColor Yellow
+            }
             throw "Cargo $cargoProfile build for $triple failed."
         }
     } finally { $env:RUSTFLAGS = $prevFlags }

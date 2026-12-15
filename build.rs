@@ -28,13 +28,13 @@ fn embed_windows_icon() -> Result<(), Box<dyn Error>> {
     fs::write(&ico_path, ico_bytes)?;
     fs::write(&rc_path, "1 ICON \"murup.ico\"\r\n")?;
 
-    let arch = match env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
-        Ok("aarch64") => "arm64",
-        Ok("x86") => "x86",
-        _ => "x64",
+    let host_arches: &[&str] = match env::consts::ARCH {
+        "aarch64" => &["arm64", "x64", "x86"],
+        "x86_64" => &["x64", "x86"],
+        _ => &["x86"],
     };
 
-    let rc_exe = find_rc_exe(arch).ok_or("Windows Kits rc.exe not found")?;
+    let rc_exe = find_rc_exe(host_arches).ok_or("Windows Kits rc.exe not found")?;
     let status = Command::new(rc_exe)
         .current_dir(&out_dir)
         .args(["/nologo", "/fo"])
@@ -50,19 +50,26 @@ fn embed_windows_icon() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn find_rc_exe(arch: &str) -> Option<PathBuf> {
+fn find_rc_exe(host_arches: &[&str]) -> Option<PathBuf> {
     if let Some(ver_bin) = env::var_os("WindowsSdkVerBinPath").filter(|v| !v.is_empty()) {
         let base = PathBuf::from(ver_bin);
-        for candidate in [base.join(arch).join("rc.exe"), base.join("rc.exe")] {
+        for &arch in host_arches {
+            let candidate = base.join(arch).join("rc.exe");
             if candidate.is_file() {
                 return Some(candidate);
+            }
+        }
+        if is_host_arch_path(&base, host_arches) {
+            let direct = base.join("rc.exe");
+            if direct.is_file() {
+                return Some(direct);
             }
         }
     }
 
     if let Some(sdk_dir) = env::var_os("WindowsSdkDir").filter(|v| !v.is_empty()) {
         let kits_bin = PathBuf::from(sdk_dir).join("bin");
-        if let Some(rc) = find_rc_in_kits_bin(&kits_bin, arch) {
+        if let Some(rc) = find_rc_in_kits_bin(&kits_bin, host_arches) {
             return Some(rc);
         }
     }
@@ -71,30 +78,71 @@ fn find_rc_exe(arch: &str) -> Option<PathBuf> {
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(r"C:\Program Files (x86)"));
     let kits_bin = pf86.join("Windows Kits").join("10").join("bin");
-    if let Some(rc) = find_rc_in_kits_bin(&kits_bin, arch) {
+    if let Some(rc) = find_rc_in_kits_bin(&kits_bin, host_arches) {
         return Some(rc);
     }
 
-    which_rc("rc.exe")
+    which_rc("rc.exe", host_arches)
 }
 
-fn find_rc_in_kits_bin(kits_bin: &Path, arch: &str) -> Option<PathBuf> {
+fn find_rc_in_kits_bin(kits_bin: &Path, host_arches: &[&str]) -> Option<PathBuf> {
     let entries = fs::read_dir(kits_bin).ok()?;
-    let mut versions: Vec<PathBuf> = entries
+    let mut versions: Vec<((u32, u32, u32, u32), PathBuf)> = entries
         .filter_map(|e| e.ok().map(|entry| entry.path()))
         .filter(|p| p.is_dir())
+        .filter_map(|p| {
+            let ver = p.file_name().and_then(|n| n.to_str()).and_then(parse_sdk_version)?;
+            Some((ver, p))
+        })
         .collect();
-    versions.sort();
-    versions
-        .into_iter()
-        .rev()
-        .map(|ver_dir| ver_dir.join(arch).join("rc.exe"))
-        .find(|candidate| candidate.is_file())
+    versions.sort_by_key(|entry| std::cmp::Reverse(entry.0));
+
+    for (_, ver_dir) in versions {
+        for &arch in host_arches {
+            let candidate = ver_dir.join(arch).join("rc.exe");
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+
+    for &arch in host_arches {
+        let candidate = kits_bin.join(arch).join("rc.exe");
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    None
 }
 
-fn which_rc(name: &str) -> Option<PathBuf> {
+fn parse_sdk_version(name: &str) -> Option<(u32, u32, u32, u32)> {
+    let mut parts = name.split('.');
+    let a = parts.next()?.parse().ok()?;
+    let b = parts.next()?.parse().ok()?;
+    let c = parts.next()?.parse().ok()?;
+    let d = parts.next()?.parse().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    Some((a, b, c, d))
+}
+
+fn is_host_arch_path(dir: &Path, host_arches: &[&str]) -> bool {
+    dir.file_name()
+        .and_then(|n| n.to_str())
+        .map(|n| {
+            !["arm64", "x64", "x86"]
+                .iter()
+                .any(|a| a.eq_ignore_ascii_case(n))
+                || host_arches.iter().any(|h| h.eq_ignore_ascii_case(n))
+        })
+        .unwrap_or(true)
+}
+
+fn which_rc(name: &str, host_arches: &[&str]) -> Option<PathBuf> {
     let path_var = env::var_os("PATH")?;
     env::split_paths(&path_var)
+        .filter(|dir| is_host_arch_path(dir, host_arches))
         .map(|dir| dir.join(name))
         .find(|p| p.is_file())
 }
