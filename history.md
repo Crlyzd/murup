@@ -250,6 +250,14 @@
   - **Code safety & `git status` audit**: **0** `.unwrap()` / `.expect()` calls across all `.rs` files (`build.rs` + `src/`); **28** `unsafe` blocks (`src/single_instance.rs`: `10`, `src/dwm/blur.rs`: `7`, `src/dwm/drag.rs`: `4`, `src/dwm/position.rs`: `2`, `src/tethering/manager.rs`: `2`, `src/dwm/memory.rs`: `1`, `src/tethering/power_save.rs`: `1`, `src/ui/links.rs`: `1`) plus `1` `unsafe extern "system" fn` (`caption_guard_proc` in `src/dwm/drag.rs`) and `2` `unsafe extern "system" fn` type aliases (`src/dwm/blur.rs`), all with explicit `// SAFETY:` comments. No temporary planning notes exist in `d:\murup`.
   - `.\build.ps1 -Check -NoPause`: Exited `0` (**19 passed, 0 failed** in `cargo test`, `cargo clippy --all-targets -- -D warnings` clean with `0` warnings/errors, and `[Check 3/3]` line-count & zero-`unwrap`/`expect` governance audit passed).
 
-
-
+## Session 20 — 2026-12-16: Slint LSP Redundant-Default-Binding Cleanup
+- **Context**: Slint language server (`ui`) reported 18 Information diagnostics (`Property '<name>' is set to its default value, its binding can be removed`) across five `.slint` files.
+- **Changes Applied**:
+  - **[ui/about_tab.slint](ui/about_tab.slint)** (`246` lines): Removed `spacing: 0px;` on the outer `VerticalLayout`, `base-size: 12px;` on `MiniHeart` `p0`/`p5`, `height: 30px;` on the three `VerticalLayout`-hosted `MurupPillButton`s (GitHub, Docs, Report; leaving `HorizontalLayout` `Saweria`/`Ko-fi` heights untouched), and `fill: transparent;` on the two footnote `Path` icons.
+  - **[ui/app.slint](ui/app.slint)** (`193` lines): Removed `width: parent.width; height: parent.height;` on the root `Rectangle` inside `MainWindow`.
+  - **[ui/hotspot_tab.slint](ui/hotspot_tab.slint)** (`246` lines): Removed `active: false;` on the Cancel `MurupPillButton`, `single-line: true;` on both `TextInput` fields, and `fill: transparent;` on the eye icon `Path`.
+  - **[ui/setelan_tab.slint](ui/setelan_tab.slint)** (`197` lines): Removed `select-width: 156px;` on `r-medium`, `r-timeout`, and `r-language` (`MurupSelectRow` defaults to `156px` in `ui/settings_rows.slint`).
+  - **[ui/theme.slint](ui/theme.slint)** (`235` lines): Removed `fill: transparent;` on the `MurupSelect` chevron `Path`.
+- **Verification**:
+  - `.\build.ps1 -Check -NoPause`: Exited `0` (**19 passed, 0 failed** in `cargo test`, `cargo clippy` clean, and `[Check 3/3]` `<= 250`-line & zero-`unwrap`/`expect` governance audit passed).
 
