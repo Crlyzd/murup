@@ -6,10 +6,11 @@ use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::core::{s, w, HRESULT};
 use windows::Win32::Foundation::{BOOL, FALSE, HWND, TRUE};
 use windows::Win32::Graphics::Dwm::{
-    DwmSetWindowAttribute, DWMWCP_ROUND, DWMWA_SYSTEMBACKDROP_TYPE,
+    DwmSetWindowAttribute, DWMSBT_NONE, DWMWCP_ROUND, DWMWA_SYSTEMBACKDROP_TYPE,
     DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE,
     DWM_WINDOW_CORNER_PREFERENCE,
 };
+use windows::Win32::Graphics::Gdi::{RedrawWindow, RDW_ERASE, RDW_FRAME, RDW_INVALIDATE};
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 
 use crate::config::BackdropMode;
@@ -21,6 +22,12 @@ const WCA_ACCENT_POLICY: u32 = 19;
 const ACCENT_ENABLE_ACRYLICBLURBEHIND: u32 = 4;
 
 static SYSTEM_BACKDROP_SUPPORTED: AtomicBool = AtomicBool::new(true);
+static DWM_ROUNDED_CORNERS_SUPPORTED: AtomicBool = AtomicBool::new(true);
+
+/// Returns whether DWM accepted `DWMWCP_ROUND` native rounded corners on this OS build.
+pub fn has_native_rounded_corners() -> bool {
+    DWM_ROUNDED_CORNERS_SUPPORTED.load(Ordering::Relaxed)
+}
 
 #[repr(C)]
 struct Margins {
@@ -79,7 +86,7 @@ pub fn apply_window_appearance(hwnd: HWND, backdrop: BackdropMode, dark: bool) -
 
     let corner: DWM_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND;
     // SAFETY: `hwnd` is non-null and `corner` is a valid stack-allocated DWM_WINDOW_CORNER_PREFERENCE.
-    let _ = unsafe {
+    let corner_res = unsafe {
         DwmSetWindowAttribute(
             hwnd,
             DWMWA_WINDOW_CORNER_PREFERENCE,
@@ -87,8 +94,48 @@ pub fn apply_window_appearance(hwnd: HWND, backdrop: BackdropMode, dark: bool) -
             size_of::<DWM_WINDOW_CORNER_PREFERENCE>() as u32,
         )
     };
+    DWM_ROUNDED_CORNERS_SUPPORTED.store(corner_res.is_ok(), Ordering::Relaxed);
 
-    update_window_appearance(hwnd, backdrop, dark)
+    update_window_appearance(hwnd, backdrop, dark)?;
+    erase_redirection_bitmap(hwnd);
+    Ok(())
+}
+
+/// Re-applies frame extension and DWM backdrop after `SW_HIDE` -> `SW_SHOW` unmapping.
+pub fn restore_window_backdrop(hwnd: HWND, backdrop: BackdropMode, dark: bool) -> Result<()> {
+    if hwnd.0.is_null() {
+        return Err(MurupError::Win32 {
+            context: "restore_window_backdrop",
+            detail: "HWND is null".into(),
+        });
+    }
+
+    crate::dwm::drag::strip_caption_buttons(hwnd);
+    let _ = extend_frame_into_client_area(hwnd);
+
+    if backdrop == BackdropMode::Acrylic && SYSTEM_BACKDROP_SUPPORTED.load(Ordering::Relaxed) {
+        let none_val: i32 = DWMSBT_NONE.0;
+        // SAFETY: `hwnd` is non-null and `none_val` is a valid stack-allocated `i32` (`DWMSBT_NONE`).
+        let _ = unsafe {
+            DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_SYSTEMBACKDROP_TYPE,
+                (&none_val as *const i32).cast(),
+                size_of::<i32>() as u32,
+            )
+        };
+    }
+
+    update_window_appearance(hwnd, backdrop, dark)?;
+    erase_redirection_bitmap(hwnd);
+    Ok(())
+}
+
+fn erase_redirection_bitmap(hwnd: HWND) {
+    // SAFETY: `hwnd` is non-null and `RDW_ERASE | RDW_INVALIDATE | RDW_FRAME` triggers
+    // `WM_ERASEBKGND` so `i-slint-backend-winit`'s `erase_background` subclass clears any
+    // pre-configuration or stale GDI artifacts from the redirection bitmap.
+    let _ = unsafe { RedrawWindow(hwnd, None, None, RDW_ERASE | RDW_INVALIDATE | RDW_FRAME) };
 }
 
 /// Updates DWM backdrop mode and dark/light frame flag without resetting the extended frame.

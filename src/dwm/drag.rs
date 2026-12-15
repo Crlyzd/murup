@@ -1,16 +1,21 @@
 use windows::core::PCWSTR;
-use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, WPARAM};
+use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{IsWindowEnabled, ReleaseCapture};
+use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
     GetWindowLongPtrW, LoadImageW, PostMessageW, SendMessageW, SetForegroundWindow,
     SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, GWL_STYLE, HTCAPTION, ICON_BIG, ICON_SMALL,
-    IMAGE_ICON, LR_DEFAULTCOLOR, LR_SHARED, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOSIZE, SWP_NOZORDER, WM_LBUTTONUP, WM_NCLBUTTONDOWN, WM_SETICON, WS_CAPTION,
-    WS_EX_NOACTIVATE, WS_EX_TRANSPARENT, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_SYSMENU,
+    IMAGE_ICON, LR_DEFAULTCOLOR, LR_SHARED, STYLESTRUCT, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WM_LBUTTONUP, WM_NCDESTROY, WM_NCLBUTTONDOWN,
+    WM_SETICON, WM_STYLECHANGING, WS_CAPTION, WS_EX_NOACTIVATE, WS_EX_TRANSPARENT,
+    WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_SYSMENU,
 };
 
 use crate::error::{MurupError, Result};
+
+const CHROME_STYLE_MASK: u32 = WS_CAPTION.0 | WS_SYSMENU.0 | WS_MINIMIZEBOX.0 | WS_MAXIMIZEBOX.0;
+const CAPTION_SUBCLASS_ID: usize = 1;
 
 /// Ensures the flyout `HWND` is interactive (no click-through/no-activate flags) and focused.
 pub fn ensure_interactive_window(hwnd: HWND) -> Result<()> {
@@ -71,18 +76,42 @@ pub fn begin_window_drag(hwnd: HWND) -> Result<()> {
     Ok(())
 }
 
-/// Strips native caption and min/max/close styles so DWM does not draw duplicate buttons.
+// SAFETY: Invoked by ComCtl32 subclass dispatch on the UI thread with a valid `hwnd`.
+// When `msg == WM_STYLECHANGING` and `wparam` selects `GWL_STYLE`, `lparam` points to a valid
+// Win32-provided `STYLESTRUCT` whose `styleNew` field is masked to keep native caption chrome off.
+// On `WM_NCDESTROY`, the subclass removes itself before forwarding to `DefSubclassProc`.
+unsafe extern "system" fn caption_guard_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    uid_subclass: usize,
+    _dw_ref_data: usize,
+) -> LRESULT {
+    if msg == WM_STYLECHANGING && wparam.0 == GWL_STYLE.0 as usize {
+        let ss = lparam.0 as *mut STYLESTRUCT;
+        if !ss.is_null() {
+            (*ss).styleNew &= !CHROME_STYLE_MASK;
+        }
+    } else if msg == WM_NCDESTROY {
+        let _ = RemoveWindowSubclass(hwnd, Some(caption_guard_proc), uid_subclass);
+    }
+    DefSubclassProc(hwnd, msg, wparam, lparam)
+}
+
+/// Strips native caption and min/max/close styles and guards against `winit` re-applying them.
 pub fn strip_caption_buttons(hwnd: HWND) {
     if hwnd.0.is_null() {
         return;
     }
 
-    // SAFETY: `hwnd` is non-null; stripping standard frame styles and notifying DWM via
-    // SetWindowPos(SWP_FRAMECHANGED) is a standard Win32 operation on an owned window.
+    // SAFETY: `hwnd` is non-null; `SetWindowSubclass` installs `caption_guard_proc` under our
+    // unique `CAPTION_SUBCLASS_ID` (distinct from winit's `uid = 0`), and clearing frame styles
+    // followed by `SetWindowPos(SWP_FRAMECHANGED)` updates DWM non-client chrome on the owned HWND.
     unsafe {
+        let _ = SetWindowSubclass(hwnd, Some(caption_guard_proc), CAPTION_SUBCLASS_ID, 0);
         let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
-        let chrome_mask =
-            (WS_CAPTION.0 | WS_SYSMENU.0 | WS_MINIMIZEBOX.0 | WS_MAXIMIZEBOX.0) as isize;
+        let chrome_mask = CHROME_STYLE_MASK as isize;
         if (style & chrome_mask) != 0 {
             let _ = SetWindowLongPtrW(hwnd, GWL_STYLE, style & !chrome_mask);
             let _ = SetWindowPos(
