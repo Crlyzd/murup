@@ -37,7 +37,18 @@ function Get-AppVersion {
     return $m.Groups[1].Value
 }
 function Get-NativeArch { if ($env:PROCESSOR_ARCHITECTURE -match "ARM64" -or $env:PROCESSOR_ARCHITEW6432 -match "ARM64") { "arm64" } else { "x64" } }
-function Stop-ActiveProcesses { Get-Process -Name "murup" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
+function Stop-ActiveProcesses {
+    foreach ($p in @(Get-Process -Name "murup" -ErrorAction SilentlyContinue)) {
+        try {
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            [void]$p.WaitForExit(3000)
+        } catch {} finally { $p.Dispose() }
+    }
+}
+
+function Start-MurupDebug([string]$exe) {
+    Start-Process -FilePath $exe -ArgumentList "--ui" -NoNewWindow -PassThru
+}
 
 function Confirm-Target([string]$triple) {
     $installed = @(rustup target list --installed)
@@ -69,40 +80,106 @@ function Invoke-CheckMode {
 }
 
 function Invoke-DevMode {
-    Stop-ActiveProcesses; Write-Host "Launching Murup (Dev Mode --ui)..." -ForegroundColor Cyan
-    Invoke-Cargo @("run", "--", "--ui"); if ($LASTEXITCODE -ne 0) { throw "cargo run failed." }
+    Stop-ActiveProcesses; Write-Host "Building Murup (Dev Mode --ui)..." -ForegroundColor Cyan
+    Invoke-Cargo @("build"); if ($LASTEXITCODE -ne 0) { throw "Initial cargo build failed." }
+    $exe = Join-Path $ProjectRoot "target\debug\murup.exe"; $proc = $null
+    try {
+        $proc = Start-MurupDebug $exe
+        Write-Host "[Dev] Murup running (PID $($proc.Id)). [R] Rebuild & Relaunch | [Q] / [Ctrl+C] Stop & Exit" -ForegroundColor Green
+        $waitingForRetry = $false
+        while ($true) {
+            Start-Sleep -Milliseconds 150
+            if (-not [Console]::IsInputRedirected -and [Console]::KeyAvailable) {
+                $key = [Console]::ReadKey($true).Key
+                if ($key -eq [ConsoleKey]::R) {
+                    $waitingForRetry = $false
+                    Write-Host "`n[Dev] Rebuilding..." -ForegroundColor Yellow
+                    if ($proc) { $proc.Dispose(); $proc = $null }
+                    Stop-ActiveProcesses; Invoke-Cargo @("build")
+                    while (-not [Console]::IsInputRedirected -and [Console]::KeyAvailable) { [void][Console]::ReadKey($true) }
+                    if ($LASTEXITCODE -eq 0) {
+                        $proc = Start-MurupDebug $exe
+                        Write-Host "[Dev] Murup running (PID $($proc.Id)). [R] Rebuild & Relaunch | [Q] / [Ctrl+C] Stop & Exit" -ForegroundColor Green
+                    } else {
+                        $waitingForRetry = $true
+                        Write-Host "[Dev] Build failed; press [R] to retry or [Q] to exit." -ForegroundColor Red
+                    }
+                } elseif ($key -eq [ConsoleKey]::Q -or $key -eq [ConsoleKey]::Escape) {
+                    break
+                }
+            } elseif (-not $waitingForRetry -and $proc -and $proc.HasExited) {
+                Write-Host "[Dev] Murup exited (code $($proc.ExitCode))." -ForegroundColor Cyan
+                break
+            }
+        }
+    } finally {
+        if ($proc) { $proc.Dispose() }
+        Stop-ActiveProcesses
+    }
+}
+
+function Clear-LiveWatchEvents {
+    Get-EventSubscriber -ErrorAction SilentlyContinue | Where-Object { $_.SourceIdentifier -like "MurupLive_*" } | Unregister-Event -ErrorAction SilentlyContinue
+    Get-Event -ErrorAction SilentlyContinue | Where-Object { $_.SourceIdentifier -like "MurupLive_*" } | ForEach-Object {
+        Remove-Event -EventIdentifier $_.EventIdentifier -ErrorAction SilentlyContinue
+    }
 }
 
 function Invoke-LiveWatch {
     Stop-ActiveProcesses; Write-Host "Initial debug build..." -ForegroundColor Cyan
     Invoke-Cargo @("build"); if ($LASTEXITCODE -ne 0) { throw "Initial cargo build failed." }
     $exe = Join-Path $ProjectRoot "target\debug\murup.exe"
-    $proc = Start-Process -FilePath $exe -ArgumentList "--ui" -PassThru
-    $wSrc = New-Object System.IO.FileSystemWatcher (Join-Path $ProjectRoot "src"), "*.rs"
-    $wUi  = New-Object System.IO.FileSystemWatcher (Join-Path $ProjectRoot "ui"), "*.slint"
-    foreach ($w in @($wSrc, $wUi)) { $w.IncludeSubdirectories = $true; $w.EnableRaisingEvents = $true }
-    $dirty = $false; $lastEv = [DateTime]::MinValue
-    $onChange = { $script:dirty = $true; $script:lastEv = Get-Date }
-    $subs = @(
-        Register-ObjectEvent $wSrc Changed -Action $onChange
-        Register-ObjectEvent $wSrc Created -Action $onChange
-        Register-ObjectEvent $wUi  Changed -Action $onChange
-        Register-ObjectEvent $wUi  Created -Action $onChange
+    $specs = @(
+        @{ Name = "src";   Path = (Join-Path $ProjectRoot "src"); Filter = "*.rs";       Recursive = $true }
+        @{ Name = "ui";    Path = (Join-Path $ProjectRoot "ui");  Filter = "*.slint";    Recursive = $true }
+        @{ Name = "build"; Path = $ProjectRoot;                   Filter = "build.rs";   Recursive = $false }
+        @{ Name = "cargo"; Path = $ProjectRoot;                   Filter = "Cargo.toml"; Recursive = $false }
     )
-    Write-Host "Watching src\ and ui\ for changes. Press Ctrl+C to stop." -ForegroundColor Green
+    $watchers = @(); $proc = $null
     try {
+        Clear-LiveWatchEvents
+        $proc = Start-MurupDebug $exe
+        foreach ($spec in $specs) {
+            $w = New-Object System.IO.FileSystemWatcher $spec.Path, $spec.Filter
+            $w.IncludeSubdirectories = $spec.Recursive
+            $w.NotifyFilter = [System.IO.NotifyFilters]'FileName, LastWrite, Size'
+            foreach ($evName in @("Changed", "Created", "Renamed", "Deleted")) {
+                [void](Register-ObjectEvent -InputObject $w -EventName $evName -SourceIdentifier "MurupLive_$($spec.Name)_$evName")
+            }
+            $w.EnableRaisingEvents = $true
+            $watchers += $w
+        }
+        $dirty = $false; $lastEv = [DateTime]::MinValue
+        Write-Host "[Live] Watching src\, ui\, build.rs, Cargo.toml (PID $($proc.Id)). [Q] / [Ctrl+C] Stop & Exit" -ForegroundColor Green
         while ($true) {
-            Start-Sleep -Milliseconds 250
+            Start-Sleep -Milliseconds 200
+            if (-not [Console]::IsInputRedirected -and [Console]::KeyAvailable) {
+                $k = [Console]::ReadKey($true).Key
+                if ($k -eq [ConsoleKey]::Q -or $k -eq [ConsoleKey]::Escape) { break }
+            }
+            $events = @(Get-Event -ErrorAction SilentlyContinue | Where-Object { $_.SourceIdentifier -like "MurupLive_*" })
+            if ($events.Count -gt 0) {
+                $dirty = $true; $lastEv = Get-Date
+                foreach ($ev in $events) { Remove-Event -EventIdentifier $ev.EventIdentifier -ErrorAction SilentlyContinue }
+            }
             if ($dirty -and (((Get-Date) - $lastEv).TotalMilliseconds -ge 400)) {
                 $dirty = $false; Write-Host "`n[Live] Change detected -> rebuilding..." -ForegroundColor Yellow
+                if ($proc) { $proc.Dispose(); $proc = $null }
                 Stop-ActiveProcesses; Invoke-Cargo @("build")
-                if ($LASTEXITCODE -eq 0) { $proc = Start-Process -FilePath $exe -ArgumentList "--ui" -PassThru; Write-Host "[Live] Relaunched." -ForegroundColor Green }
-                else { Write-Host "[Live] Build failed; waiting for next save..." -ForegroundColor Red }
+                if ($LASTEXITCODE -eq 0) {
+                    $proc = Start-MurupDebug $exe
+                    Write-Host "[Live] Relaunched (PID $($proc.Id))." -ForegroundColor Green
+                } else {
+                    Write-Host "[Live] Build failed; waiting for next save..." -ForegroundColor Red
+                }
             }
         }
     } finally {
-        foreach ($s in $subs) { Unregister-Event -SubscriptionId $s.Id -ErrorAction SilentlyContinue }
-        $wSrc.Dispose(); $wUi.Dispose(); Stop-ActiveProcesses
+        foreach ($w in $watchers) { $w.EnableRaisingEvents = $false }
+        Clear-LiveWatchEvents
+        foreach ($w in $watchers) { $w.Dispose() }
+        if ($proc) { $proc.Dispose() }
+        Stop-ActiveProcesses
     }
 }
 
@@ -170,7 +247,7 @@ function Invoke-Clean {
 function Show-InteractiveMenu {
     $ver = Get-AppVersion; $arch = Get-NativeArch
     Write-Host "`nDevelopment:" -ForegroundColor DarkCyan
-    Write-Host "  [1] Dev Run (cargo run -- --ui) [Default]"
+    Write-Host "  [1] Dev Run (Debug UI + [R] Rebuild / [Q] Exit) [Default]"
     Write-Host "  [2] Live Watch (Auto-rebuild & relaunch on src/ & ui/ save)"
     Write-Host "  [3] Run Verification Checks (Tests + Clippy + Governance Audit)"
     Write-Host "  [4] Build Fast Native ($arch) -> $OutputDir/murup-v$ver-$arch-fast.exe"
