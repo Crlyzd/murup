@@ -2789,7 +2789,7 @@ dependencies = [
 
 [[package]]
 name = "murup"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "qrcode",
  "raw-window-handle",
