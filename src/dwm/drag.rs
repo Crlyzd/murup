@@ -11,7 +11,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, GWL_STYLE, HTCAPTION,
     ICON_BIG, ICON_SMALL, IMAGE_ICON, LR_DEFAULTCOLOR, LR_SHARED, STYLESTRUCT, SWP_FRAMECHANGED,
     SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WM_ERASEBKGND, WM_LBUTTONUP,
-    WM_NCDESTROY, WM_NCLBUTTONDOWN, WM_SETICON, WM_STYLECHANGING, WS_CAPTION, WS_EX_NOACTIVATE,
+    WM_NCACTIVATE, WM_NCCALCSIZE, WM_NCDESTROY, WM_NCLBUTTONDOWN, WM_NCPAINT, WM_SETICON,
+    WM_STYLECHANGING, WS_CAPTION, WS_EX_NOACTIVATE,
     WS_EX_TRANSPARENT, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_SYSMENU,
 };
 
@@ -82,6 +83,11 @@ pub fn begin_window_drag(hwnd: HWND) -> Result<()> {
 }
 
 // SAFETY: Invoked by ComCtl32 subclass dispatch on the UI thread with a valid `hwnd`.
+// On `WM_NCCALCSIZE` with `wparam != 0`, returning `0` keeps the entire window rect as client area
+// without dereferencing `lparam` (`NCCALCSIZE_PARAMS`).
+// On `WM_NCACTIVATE`, forwarding with `LPARAM(-1)` lets `DefWindowProcW` update DWM's
+// active/inactive backdrop state (so Acrylic/Mica stays active) without repainting `WP_CAPTION`.
+// On `WM_NCPAINT`, returning `0` suppresses non-client painting (e.g. `RDW_FRAME` redraws).
 // On `WM_ERASEBKGND`, `wparam` carries the Win32 `HDC` and `GetStockObject(BLACK_BRUSH)` returns a
 // system stock brush that must not be deleted, clearing the GDI redirection bitmap to `(0,0,0,0)`.
 // When `msg == WM_STYLECHANGING` and `wparam` selects `GWL_STYLE`, `lparam` points to a valid
@@ -95,7 +101,13 @@ unsafe extern "system" fn caption_guard_proc(
     uid_subclass: usize,
     _dw_ref_data: usize,
 ) -> LRESULT {
-    if msg == WM_ERASEBKGND {
+    if msg == WM_NCCALCSIZE && wparam.0 != 0 {
+        return LRESULT(0);
+    } else if msg == WM_NCACTIVATE {
+        return DefSubclassProc(hwnd, msg, wparam, LPARAM(-1));
+    } else if msg == WM_NCPAINT {
+        return LRESULT(0);
+    } else if msg == WM_ERASEBKGND {
         let hdc = HDC(wparam.0 as *mut std::ffi::c_void);
         if !hdc.0.is_null() {
             let mut rect = RECT::default();
