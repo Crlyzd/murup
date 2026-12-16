@@ -307,3 +307,14 @@
   - Updated `release_notes_v0.1.0.md` through `c8e2aa3` (`15e63c6..c8e2aa3`), documenting interactive vs. `--tray` launch modes, `AllowSetForegroundWindow(ASFW_ANY)` wake handoff, `prepare_window_chrome` + `commit_backdrop_and_frame` DWM ordering, `WM_ERASEBKGND` `BLACK_BRUSH` clearing, and Session 23 commits.
 
 
+
+## Session 25 — 2026-12-16: Non-Client Caption Guard Fix (`src/dwm/drag.rs`) + QA Audit
+- **Root Cause Diagnosed**:
+  - `DefWindowProcW` / `uxtheme.dll` painted `WP_CAPTION` (`"Murup"`) into the GDI redirection bitmap on window focus/unfocus (`WM_NCACTIVATE`) and `RDW_FRAME` (`WM_NCPAINT`) because `caption_guard_proc` in `src/dwm/drag.rs` did not intercept `WM_NCCALCSIZE`, `WM_NCACTIVATE`, and `WM_NCPAINT`.
+- **Fix Applied ([src/dwm/drag.rs](src/dwm/drag.rs))**:
+  - **[src/dwm/drag.rs](src/dwm/drag.rs)** (`190` lines): Updated `caption_guard_proc` to intercept `WM_NCCALCSIZE` (`wparam != 0` -> `LRESULT(0)`), `WM_NCACTIVATE` (forwarded via `DefSubclassProc(hwnd, msg, wparam, LPARAM(-1))`), and `WM_NCPAINT` (`LRESULT(0)`), preventing `DefWindowProcW` from drawing non-client caption chrome into the redirection bitmap while still letting DWM update its active/inactive Acrylic/Mica backdrop state (returning `LRESULT(1)` directly had starved DWM of `WM_NCACTIVATE`, leaving Acrylic in its solid inactive fallback).
+- **QA & Governance Audit Results**:
+  - **Line-ceiling audit**: `src/dwm/drag.rs` is `190` lines (`<= 250` lines).
+  - **Code safety & `git status` audit**: `0` `.unwrap()` / `.expect()` calls in `src/dwm/drag.rs`; all `4` `unsafe` blocks and `1` `unsafe extern "system" fn` (`caption_guard_proc`) carry accurate `// SAFETY:` comments; `git status --short` shows only `M src/dwm/drag.rs` with zero temporary planning files.
+  - **`cargo clippy --all-targets`**: Exited `0` with `0` warnings/errors.
+  - **`cargo test`**: Exited `0` (**21 passed, 0 failed**, `0` ignored).
