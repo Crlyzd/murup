@@ -24,6 +24,9 @@ pub enum MurupError {
     #[error("Unsupported platform or feature: {0}")]
     Unsupported(String),
 
+    #[error("Update error: {0}")]
+    Update(String),
+
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
 }

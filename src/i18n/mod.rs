@@ -85,6 +85,22 @@ pub struct Translations {
     pub tray_open: &'static str,
     pub tray_toggle: &'static str,
     pub tray_exit: &'static str,
+    pub update_checking: &'static str,
+    pub update_latest: &'static str,
+    pub update_available_prefix: &'static str,
+    pub update_check_error: &'static str,
+    pub btn_check_update: &'static str,
+    pub btn_view_update: &'static str,
+    pub update_modal_title: &'static str,
+    pub update_ready_sub: &'static str,
+    pub btn_update_restart: &'static str,
+    pub btn_view_github: &'static str,
+    pub btn_later: &'static str,
+    pub update_downloading: &'static str,
+    pub update_verifying: &'static str,
+    pub update_applying: &'static str,
+    pub update_failed_title: &'static str,
+    pub update_no_notes: &'static str,
 }
 
 #[cfg(test)]
@@ -102,6 +118,22 @@ mod tests {
             assert!(!t.cancel_label.is_empty());
             assert!(!t.about_desc.is_empty());
             assert!(!t.tray_exit.is_empty());
+            assert!(!t.update_checking.is_empty());
+            assert!(!t.update_latest.is_empty());
+            assert!(!t.update_available_prefix.is_empty());
+            assert!(!t.update_check_error.is_empty());
+            assert!(!t.btn_check_update.is_empty());
+            assert!(!t.btn_view_update.is_empty());
+            assert!(!t.update_modal_title.is_empty());
+            assert!(!t.update_ready_sub.is_empty());
+            assert!(!t.btn_update_restart.is_empty());
+            assert!(!t.btn_view_github.is_empty());
+            assert!(!t.btn_later.is_empty());
+            assert!(!t.update_downloading.is_empty());
+            assert!(!t.update_verifying.is_empty());
+            assert!(!t.update_applying.is_empty());
+            assert!(!t.update_failed_title.is_empty());
+            assert!(!t.update_no_notes.is_empty());
         }
     }
 }
