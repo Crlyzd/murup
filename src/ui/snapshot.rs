@@ -11,8 +11,23 @@ use crate::dwm::{
 };
 use crate::error::Result;
 use crate::ui::qr;
-use crate::ui::UiSnapshot;
+use crate::ui::{UiSnapshot, UiUpdateState};
 use crate::{ClientRow, MainWindow, MurupTheme};
+
+/// Applies self-updater status, release metadata, and download progress to `MainWindow`.
+pub fn apply_update_to_window(window: &MainWindow, u: &UiUpdateState) {
+    window.set_update_status(u.status);
+    window.set_update_status_text(u.status_text.clone().into());
+    window.set_update_available(u.available);
+    window.set_update_modal_open(u.modal_open);
+    window.set_update_latest_version(u.latest_version.clone().into());
+    window.set_update_size_text(u.size_text.clone().into());
+    window.set_update_notes(u.notes.clone().into());
+    window.set_update_can_install(u.can_install);
+    window.set_update_phase(u.phase);
+    window.set_update_progress(u.progress);
+    window.set_update_progress_text(u.progress_text.clone().into());
+}
 
 /// Updates only the status countdown string on an active Slint window.
 pub fn apply_countdown_to_window(window: &MainWindow, countdown: &str) {

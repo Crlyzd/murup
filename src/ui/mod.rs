@@ -4,7 +4,7 @@ pub mod qr;
 mod snapshot;
 pub mod types;
 
-pub use types::{to_ui_strings, UiAction, UiClientRow, UiSnapshot};
+pub use types::{to_ui_strings, UiAction, UiClientRow, UiSnapshot, UiUpdateState};
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -33,6 +33,7 @@ pub struct UiController {
     visible: bool,
     last_qr_creds: Option<(String, String)>,
     last_snapshot: Option<UiSnapshot>,
+    last_update_state: Option<UiUpdateState>,
     last_dwm_appearance: Rc<Cell<Option<(BackdropMode, bool)>>>,
 }
 
@@ -48,6 +49,7 @@ impl UiController {
             visible: false,
             last_qr_creds: None,
             last_snapshot: None,
+            last_update_state: None,
             last_dwm_appearance: Rc::new(Cell::new(None)),
         })
     }
@@ -110,14 +112,7 @@ impl UiController {
             Err(MurupError::Ui(msg)) if msg.contains("unavailable") => return Ok(()),
             Err(e) => return Err(e),
         };
-        snapshot::configure_native_window(
-            window.window(),
-            hwnd,
-            backdrop,
-            dark,
-            DEFAULT_WIDTH_PX,
-            DEFAULT_HEIGHT_PX,
-        )?;
+        snapshot::configure_native_window(window.window(), hwnd, backdrop, dark, DEFAULT_WIDTH_PX, DEFAULT_HEIGHT_PX)?;
         self.configured.set(true);
         self.last_dwm_appearance.set(Some((backdrop, dark)));
         snapshot::sync_theme_to_window(window, backdrop, dark);
@@ -128,17 +123,16 @@ impl UiController {
         if self.window.is_some() {
             return Ok(());
         }
-        let window =
-            MainWindow::new().map_err(|e| MurupError::Ui(format!("Slint init failed: {e}")))?;
+        let window = MainWindow::new().map_err(|e| MurupError::Ui(format!("Slint init failed: {e}")))?;
         snapshot::attach_window_event_hook(
-            &window,
-            Rc::clone(&self.configured),
-            Rc::clone(&self.pending_appearance),
-            Rc::clone(&self.last_dwm_appearance),
-            DEFAULT_WIDTH_PX,
-            DEFAULT_HEIGHT_PX,
+            &window, Rc::clone(&self.configured), Rc::clone(&self.pending_appearance),
+            Rc::clone(&self.last_dwm_appearance), DEFAULT_WIDTH_PX, DEFAULT_HEIGHT_PX,
         );
         window.set_strings(to_ui_strings(self.pending_lang.strings()));
+        window.set_app_version(format!("v{} ({})", crate::updater::CURRENT_VERSION, crate::updater::CURRENT_ARCH).into());
+        if let Some(u) = &self.last_update_state {
+            snapshot::apply_update_to_window(&window, u);
+        }
         if let Some(cb) = &self.on_action {
             callbacks::bind_window_callbacks(&window, cb);
         }
@@ -147,23 +141,16 @@ impl UiController {
     }
 
     /// Lazily creates, pre-positions, and displays the frosted flyout window in the bottom-right.
-    pub fn show_flyout(
-        &mut self,
-        backdrop: BackdropMode,
-        dark: bool,
-        initial_snap: Option<&UiSnapshot>,
-    ) -> Result<()> {
+    pub fn show_flyout(&mut self, backdrop: BackdropMode, dark: bool, initial_snap: Option<&UiSnapshot>) -> Result<()> {
         self.pending_appearance.set((backdrop, dark));
         self.ensure_window_created()?;
         if let Some(window) = &self.window {
             snapshot::sync_theme_to_window(window, backdrop, dark);
             if let Some(snap) = initial_snap {
-                snapshot::apply_snapshot_to_window(
-                    window,
-                    snap,
-                    &mut self.last_snapshot,
-                    &mut self.last_qr_creds,
-                )?;
+                snapshot::apply_snapshot_to_window(window, snap, &mut self.last_snapshot, &mut self.last_qr_creds)?;
+            }
+            if let Some(u) = &self.last_update_state {
+                snapshot::apply_update_to_window(window, u);
             }
             if !self.configured.get() {
                 let scale = window.window().scale_factor().max(1.0);
@@ -173,18 +160,14 @@ impl UiController {
                     window.window().set_position(PhysicalPosition::new(x, y));
                 }
             }
-            window
-                .show()
-                .map_err(|e| MurupError::Ui(format!("failed showing window: {e}")))?;
+            window.show().map_err(|e| MurupError::Ui(format!("failed showing window: {e}")))?;
         }
         self.visible = true;
 
         if !self.configured.get() {
             self.ensure_window_configured(backdrop, dark)
         } else {
-            let Some(window) = &self.window else {
-                return Ok(());
-            };
+            let Some(window) = &self.window else { return Ok(()); };
             let hwnd = hwnd_from_slint_window(window.window())?;
             restore_window_backdrop(hwnd, backdrop, dark)?;
             self.last_dwm_appearance.set(Some((backdrop, dark)));
@@ -196,9 +179,7 @@ impl UiController {
     /// Hides the flyout window back to the system tray and trims cold physical working-set pages.
     pub fn hide_flyout(&mut self) -> Result<()> {
         if let Some(window) = &self.window {
-            window
-                .hide()
-                .map_err(|e| MurupError::Ui(format!("failed hiding window: {e}")))?;
+            window.hide().map_err(|e| MurupError::Ui(format!("failed hiding window: {e}")))?;
         }
         self.visible = false;
         trim_working_set();
@@ -207,15 +188,16 @@ impl UiController {
 
     /// Synchronizes state snapshot properties and regenerates the QR code when credentials change.
     pub fn apply_snapshot(&mut self, snap: &UiSnapshot) -> Result<()> {
-        let Some(window) = &self.window else {
-            return Ok(());
-        };
-        snapshot::apply_snapshot_to_window(
-            window,
-            snap,
-            &mut self.last_snapshot,
-            &mut self.last_qr_creds,
-        )
+        let Some(window) = &self.window else { return Ok(()); };
+        snapshot::apply_snapshot_to_window(window, snap, &mut self.last_snapshot, &mut self.last_qr_creds)
+    }
+
+    /// Stores and pushes self-updater state to `MainWindow` when materialized.
+    pub fn apply_update_state(&mut self, u: &UiUpdateState) {
+        self.last_update_state = Some(u.clone());
+        if let Some(window) = &self.window {
+            snapshot::apply_update_to_window(window, u);
+        }
     }
 
     /// Updates only the countdown text when the flyout is visible without rebuilding `UiSnapshot`.

@@ -23,7 +23,7 @@ pub enum TrayAction {
 
 /// Manages the Windows notification-area icon, live tooltip, and localized menu.
 pub struct TrayManager {
-    tray_icon: TrayIcon,
+    tray_icon: Option<TrayIcon>,
     item_open: MenuItem,
     item_toggle: MenuItem,
     item_exit: MenuItem,
@@ -56,17 +56,24 @@ impl TrayManager {
             .map_err(|e| MurupError::Tray(format!("failed creating tray icon: {e}")))?;
 
         Ok(Self {
-            tray_icon,
+            tray_icon: Some(tray_icon),
             item_open,
             item_toggle,
             item_exit,
         })
     }
 
+    /// Removes the tray icon immediately before exit or self-update restart.
+    pub fn remove_icon(&mut self) {
+        self.tray_icon = None;
+    }
+
     /// Updates the tray icon hover tooltip text (e.g., active status + countdown).
     pub fn set_tooltip(&self, tooltip: &str) -> Result<()> {
-        self.tray_icon
-            .set_tooltip(Some(tooltip))
+        let Some(icon) = &self.tray_icon else {
+            return Ok(());
+        };
+        icon.set_tooltip(Some(tooltip))
             .map_err(|e| MurupError::Tray(format!("failed updating tray tooltip: {e}")))
     }
 

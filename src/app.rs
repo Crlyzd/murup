@@ -1,7 +1,9 @@
+use crate::app_update::{self, UpdateCoordinatorState};
 use crate::config::{self, AppConfig, BroadcastMedium, ThemeMode};
 use crate::tethering::{NetworkIdentity, TetheringCommand, TetheringService, TetheringSnapshot, WifiBand};
 use crate::tray::{CountdownTimer, TrayAction, TrayManager};
 use crate::ui::{UiAction, UiClientRow, UiController, UiSnapshot};
+use crate::updater::UpdateService;
 
 /// Coordinates in-flight hotspot toggle requests with monotonic sequence acks.
 #[derive(Debug, Default)]
@@ -11,20 +13,13 @@ pub struct ToggleGate {
 }
 
 impl ToggleGate {
-    pub fn is_busy(&self) -> bool {
-        self.pending_seq.is_some()
-    }
-
+    pub fn is_busy(&self) -> bool { self.pending_seq.is_some() }
     pub fn begin(&mut self) -> Option<u64> {
-        if self.pending_seq.is_some() {
-            return None;
-        }
+        if self.pending_seq.is_some() { return None; }
         self.next_seq += 1;
-        let seq = self.next_seq;
-        self.pending_seq = Some(seq);
-        Some(seq)
+        self.pending_seq = Some(self.next_seq);
+        self.pending_seq
     }
-
     pub fn ack(&mut self, ack_seq: u64) -> bool {
         if self.pending_seq.is_some_and(|p| ack_seq >= p) {
             self.pending_seq = None;
@@ -43,6 +38,8 @@ pub struct AppState {
     pub tray: TrayManager,
     pub ui: UiController,
     pub tethering: TetheringService,
+    pub updater: UpdateService,
+    pub update_state: UpdateCoordinatorState,
 }
 
 fn request_hotspot_toggle(st: &mut AppState, on: bool) {
@@ -99,6 +96,8 @@ pub fn handle_tray_action(st: &mut AppState, action: TrayAction) {
         TrayAction::ToggleHotspot => request_hotspot_toggle(st, !st.latest_snap.active),
         TrayAction::Exit => {
             st.tethering.shutdown();
+            st.tray.remove_icon();
+            st.updater.shutdown();
             let _ = slint::quit_event_loop();
         }
     }
@@ -136,25 +135,15 @@ pub fn handle_ui_action(st: &mut AppState, action: UiAction) {
             let _ = config::set_windows_autostart(v);
         }
         UiAction::SelectTimeout(idx) => {
-            let secs = match idx {
-                0 => 60,
-                2 => 300,
-                _ => 180,
-            };
+            let secs = match idx { 0 => 60, 2 => 300, _ => 180 };
             st.cfg.timeout_secs = secs;
             let _ = st.cfg.save();
             st.countdown.set_duration(secs);
             sync_ui_snapshot(st);
             update_tray_tooltip(st);
         }
-        UiAction::SelectBackdrop(b) if st.cfg.backdrop != b => {
-            st.cfg.backdrop = b;
-            apply_appearance(st);
-        }
-        UiAction::SelectTheme(t) if st.cfg.theme != t => {
-            st.cfg.theme = t;
-            apply_appearance(st);
-        }
+        UiAction::SelectBackdrop(b) if st.cfg.backdrop != b => { st.cfg.backdrop = b; apply_appearance(st); }
+        UiAction::SelectTheme(t) if st.cfg.theme != t => { st.cfg.theme = t; apply_appearance(st); }
         UiAction::SelectBackdrop(_) | UiAction::SelectTheme(_) => {}
         UiAction::SelectLanguage(lang) => {
             st.cfg.language = lang;
@@ -162,10 +151,16 @@ pub fn handle_ui_action(st: &mut AppState, action: UiAction) {
             st.ui.apply_strings(lang);
             let s = lang.strings();
             st.tray.set_labels(s.tray_open, s.tray_toggle, s.tray_exit);
+            app_update::refresh_update_ui(st);
             sync_ui_snapshot(st);
             update_tray_tooltip(st);
         }
         UiAction::MinimizeWindow | UiAction::HideToTray => hide_flyout(st),
+        UiAction::CheckUpdates
+        | UiAction::OpenUpdateModal
+        | UiAction::CloseUpdateModal
+        | UiAction::StartUpdate
+        | UiAction::CancelUpdate => app_update::handle_update_ui_action(st, action),
     }
 }
 
@@ -230,19 +225,11 @@ mod tests {
     #[test]
     fn toggle_gate_blocks_duplicates_and_ignores_stale_acks() {
         let mut gate = ToggleGate::default();
-        assert!(!gate.is_busy());
-        assert!(!gate.ack(1));
+        assert!(!gate.is_busy() && !gate.ack(1));
         assert_eq!(gate.begin(), Some(1));
-        assert!(gate.is_busy());
-        assert_eq!(gate.begin(), None);
-        assert!(!gate.ack(0));
-        assert!(gate.is_busy());
-        assert!(gate.ack(1));
-        assert!(!gate.is_busy());
+        assert!(gate.is_busy() && gate.begin().is_none() && !gate.ack(0));
+        assert!(gate.ack(1) && !gate.is_busy());
         assert_eq!(gate.begin(), Some(2));
-        assert!(!gate.ack(1));
-        assert!(gate.is_busy());
-        assert!(gate.ack(3));
-        assert!(!gate.is_busy());
+        assert!(!gate.ack(1) && gate.ack(3) && !gate.is_busy());
     }
 }

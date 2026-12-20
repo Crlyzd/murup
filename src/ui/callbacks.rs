@@ -58,4 +58,9 @@ pub fn bind_window_callbacks(window: &MainWindow, on_action: &Rc<dyn Fn(UiAction
     wire!(on_select_language, |i| UiAction::SelectLanguage(
         Language::from_index(i.max(0) as usize)
     ));
+    wire!(on_check_updates => UiAction::CheckUpdates);
+    wire!(on_open_update_modal => UiAction::OpenUpdateModal);
+    wire!(on_close_update_modal => UiAction::CloseUpdateModal);
+    wire!(on_start_update => UiAction::StartUpdate);
+    wire!(on_cancel_update => UiAction::CancelUpdate);
 }

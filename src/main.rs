@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod app_update;
 mod config;
 mod dwm;
 mod error;
@@ -9,6 +10,7 @@ mod single_instance;
 mod tethering;
 mod tray;
 mod ui;
+mod updater;
 
 slint::include_modules!();
 
@@ -23,12 +25,14 @@ use app::{
     handle_tray_action, handle_ui_action, open_flyout, sync_ui_snapshot, update_tray_tooltip,
     update_ui_countdown, AppState, ToggleGate,
 };
+use app_update::UpdateCoordinatorState;
 use config::AppConfig;
 use error::Result;
 use single_instance::InstanceRole;
 use tethering::{TetheringService, TetheringSnapshot};
 use tray::{CountdownTimer, TrayManager};
 use ui::{UiAction, UiController};
+use updater::{UpdateCommand, UpdateEvent, UpdateService};
 
 fn should_open_ui_on_launch<I: IntoIterator<Item = String>>(args: I) -> bool {
     let mut has_ui = false;
@@ -48,6 +52,7 @@ fn main() -> Result<()> {
         InstanceRole::Primary(g) => g,
         InstanceRole::SecondarySignaled => return Ok(()),
     };
+    updater::cleanup_old_backup_executables();
 
     let cfg = AppConfig::load().unwrap_or_default();
     if cfg.auto_start {
@@ -69,6 +74,7 @@ fn main() -> Result<()> {
     let (snap_tx, snap_rx) = mpsc::channel::<TetheringSnapshot>();
     let (action_tx, action_rx) = mpsc::channel::<UiAction>();
     let (wake_tx, wake_rx) = mpsc::channel::<()>();
+    let (update_tx, update_rx) = mpsc::channel::<UpdateEvent>();
 
     guard.spawn_wake_listener(move || {
         let _ = wake_tx.send(());
@@ -82,6 +88,9 @@ fn main() -> Result<()> {
             let _ = snap_tx.send(snap);
         }),
     )?;
+    let updater = UpdateService::start(Arc::new(move |ev| {
+        let _ = update_tx.send(ev);
+    }))?;
 
     let state = Rc::new(RefCell::new(AppState {
         cfg,
@@ -91,6 +100,8 @@ fn main() -> Result<()> {
         tray,
         ui,
         tethering,
+        updater,
+        update_state: UpdateCoordinatorState::default(),
     }));
 
     let state_ui = Rc::clone(&state);
@@ -109,6 +120,15 @@ fn main() -> Result<()> {
             open_flyout(&mut state_open.borrow_mut());
         });
     }
+
+    let state_upd = Rc::clone(&state);
+    Timer::single_shot(Duration::from_secs(3), move || {
+        if let Ok(st) = state_upd.try_borrow() {
+            if !st.update_state.has_pending_relaunch() {
+                let _ = st.updater.send(UpdateCommand::Check { silent: true });
+            }
+        }
+    });
 
     let poll_timer = Timer::default();
     let state_poll = Rc::clone(&state);
@@ -133,6 +153,9 @@ fn main() -> Result<()> {
         while wake_rx.try_recv().is_ok() {
             open_flyout(&mut st);
         }
+        while let Ok(ev) = update_rx.try_recv() {
+            app_update::handle_update_event(&mut st, ev);
+        }
         let tray_events = st.tray.poll_events();
         for ev in tray_events {
             handle_tray_action(&mut st, ev);
@@ -145,6 +168,8 @@ fn main() -> Result<()> {
         let mut st = state_tick.borrow_mut();
         if st.countdown.tick() {
             st.tethering.shutdown();
+            st.tray.remove_icon();
+            st.updater.shutdown();
             let _ = slint::quit_event_loop();
         } else {
             update_tray_tooltip(&st);
@@ -155,7 +180,14 @@ fn main() -> Result<()> {
     slint::run_event_loop_until_quit()
         .map_err(|e| error::MurupError::Ui(format!("event loop error: {e}")))?;
 
+    let relaunch_exe = state.borrow_mut().update_state.take_relaunch();
+    drop(state);
     drop(guard);
+    if let Some(exe) = relaunch_exe {
+        if let Err(e) = std::process::Command::new(&exe).arg("--ui").spawn() {
+            eprintln!("[murup] relaunch failed: {e}");
+        }
+    }
     Ok(())
 }
 

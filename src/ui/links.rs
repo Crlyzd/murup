@@ -11,6 +11,7 @@ pub const REPORT_ISSUE_URL: &str = "https://github.com/Crlyzd/murup/issues/new";
 pub const SAWERIA_URL: &str = "https://saweria.co/curlyzed";
 pub const KOFI_URL: &str = "https://ko-fi.com/curlyzed";
 pub const AUTHOR_SITE_URL: &str = "https://kaleksananbagus.com";
+pub const RELEASES_URL: &str = "https://github.com/Crlyzd/murup/releases";
 
 /// Opens an external HTTPS link in the user's default browser via `ShellExecuteW`.
 pub fn open_url(url: &str) -> Result<()> {
@@ -53,6 +54,7 @@ pub fn open_link_key(key: &str) -> Result<()> {
         "saweria" => SAWERIA_URL,
         "kofi" => KOFI_URL,
         "author" => AUTHOR_SITE_URL,
+        "releases" => RELEASES_URL,
         other => return Err(MurupError::Ui(format!("unknown link key: {other}"))),
     };
     open_url(url)

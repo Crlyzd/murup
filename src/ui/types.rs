@@ -51,6 +51,27 @@ pub enum UiAction {
     SelectLanguage(Language),
     MinimizeWindow,
     HideToTray,
+    CheckUpdates,
+    OpenUpdateModal,
+    CloseUpdateModal,
+    StartUpdate,
+    CancelUpdate,
+}
+
+/// Self-updater UI state pushed from the coordinator to Slint properties.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct UiUpdateState {
+    pub status: i32,
+    pub status_text: String,
+    pub available: bool,
+    pub modal_open: bool,
+    pub latest_version: String,
+    pub size_text: String,
+    pub notes: String,
+    pub can_install: bool,
+    pub phase: i32,
+    pub progress: f32,
+    pub progress_text: String,
 }
 
 /// Converts a static `Translations` bundle into the Slint `UiStrings` struct.
@@ -98,5 +119,21 @@ pub fn to_ui_strings(t: Translations) -> UiStrings {
         btn_docs: t.btn_docs.into(),
         support_dev: t.support_dev.into(),
         btn_report: t.btn_report.into(),
+        update_checking: t.update_checking.into(),
+        update_latest: t.update_latest.into(),
+        update_available_prefix: t.update_available_prefix.into(),
+        update_check_error: t.update_check_error.into(),
+        btn_check_update: t.btn_check_update.into(),
+        btn_view_update: t.btn_view_update.into(),
+        update_modal_title: t.update_modal_title.into(),
+        update_ready_sub: t.update_ready_sub.into(),
+        btn_update_restart: t.btn_update_restart.into(),
+        btn_view_github: t.btn_view_github.into(),
+        btn_later: t.btn_later.into(),
+        update_downloading: t.update_downloading.into(),
+        update_verifying: t.update_verifying.into(),
+        update_applying: t.update_applying.into(),
+        update_failed_title: t.update_failed_title.into(),
+        update_no_notes: t.update_no_notes.into(),
     }
 }
