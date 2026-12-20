@@ -1,60 +1,28 @@
 import { MurupTheme, MurupCard, MurupPillButton, UiStrings } from "theme.slint";
 import { MurupDivider } from "settings_rows.slint";
-
-component MiniHeart inherits Path {
-    in property <float> life: 0.0;
-    in property <length> dx: 0px;
-    in property <length> rise: 54px;
-    in property <length> origin-x: 0px;
-    in property <length> origin-y: 0px;
-    in property <length> base-size: 12px;
-    in property <color> tint: #ff4d6d;
-
-    property <float> age: 1.0 - root.life;
-    property <float> ease: 1.0 - (1.0 - age) * (1.0 - age) * (1.0 - age);
-
-    visible: root.life > 0.001;
-    width: root.base-size * (0.6 + 0.75 * ease);
-    height: root.width;
-    x: root.origin-x + root.dx * ease - root.width / 2;
-    y: root.origin-y - root.rise * ease - root.height / 2;
-    opacity: age < 0.45 ? 1.0 - age * 0.12 : max(0.0, (1.0 - age) / 0.55 * 0.946);
-    viewbox-width: 24; viewbox-height: 24; fill: root.tint;
-    commands: "M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z";
-}
+import { HeartBurst } from "heart_burst.slint";
 
 export component AboutTab inherits Rectangle {
     in property <UiStrings> strings;
     in property <int> backdrop-index: 0;
+    in property <string> app-version: "v0.1.1 (x64)";
+    in property <int> update-status: 0;
+    in property <string> update-status-text: "";
+    in property <bool> update-available: false;
+
     callback open-link(string);
-
-    property <float> heart-pop: 0.0;
-    property <float> p0: 0.0; property <float> p1: 0.0; property <float> p2: 0.0; property <float> p3: 0.0;
-    property <float> p4: 0.0; property <float> p5: 0.0; property <float> p6: 0.0; property <float> p7: 0.0;
-    property <int> next-slot: 0;
-
-    Timer {
-        interval: 16ms;
-        running: root.heart-pop > 0.0 || root.p0 > 0.0 || root.p1 > 0.0 || root.p2 > 0.0
-            || root.p3 > 0.0 || root.p4 > 0.0 || root.p5 > 0.0 || root.p6 > 0.0 || root.p7 > 0.0;
-        triggered => {
-            root.heart-pop = max(0.0, root.heart-pop - 0.09);
-            root.p0 = max(0.0, root.p0 - 0.022); root.p1 = max(0.0, root.p1 - 0.020);
-            root.p2 = max(0.0, root.p2 - 0.024); root.p3 = max(0.0, root.p3 - 0.021);
-            root.p4 = max(0.0, root.p4 - 0.023); root.p5 = max(0.0, root.p5 - 0.019);
-            root.p6 = max(0.0, root.p6 - 0.022); root.p7 = max(0.0, root.p7 - 0.020);
-        }
-    }
+    callback check-updates();
+    callback open-update-modal();
 
     VerticalLayout {
         // Unboxed Bukaake-Style Hero
         VerticalLayout {
-            vertical-stretch: 1; padding-top: 4px; padding-bottom: 8px; spacing: 7px; alignment: center;
+            vertical-stretch: 1; padding-top: 2px; padding-bottom: 4px; spacing: 5px; alignment: center;
 
             HorizontalLayout {
                 alignment: center;
                 Rectangle {
-                    width: 46px; height: 46px; border-radius: 12px;
+                    width: 44px; height: 44px; border-radius: 12px;
                     background: hero-ta.has-hover ? #ff7a1a42 : MurupTheme.accent-soft;
                     border-width: 1px;
                     border-color: hero-ta.has-hover ? MurupTheme.accent : transparent;
@@ -64,8 +32,8 @@ export component AboutTab inherits Rectangle {
                     animate flame-scale { duration: 140ms; easing: ease-out; }
 
                     Path {
-                        width: 28px * parent.flame-scale;
-                        height: 30px * parent.flame-scale;
+                        width: 26px * parent.flame-scale;
+                        height: 28px * parent.flame-scale;
                         x: (parent.width - self.width) / 2;
                         y: (parent.height - self.height) / 2 - 1px;
                         viewbox-width: 24; viewbox-height: 24;
@@ -85,14 +53,19 @@ export component AboutTab inherits Rectangle {
                     text: "Murup"; color: MurupTheme.text-primary;
                     font-size: 16px; font-weight: 700; vertical-alignment: center;
                 }
-                Rectangle {
-                    y: 3px; width: 84px; height: 20px; border-radius: 10px;
-                    background: MurupTheme.input-bg; border-width: 1px; border-color: MurupTheme.card-border;
-                    Text {
-                        width: parent.width; height: parent.height;
-                        text: "v0.1.0 (x64)"; color: MurupTheme.text-primary;
-                        font-size: 10.5px; font-weight: 600; letter-spacing: 0.3px;
-                        horizontal-alignment: center; vertical-alignment: center;
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        min-width: 92px; height: 20px; border-radius: 10px;
+                        background: MurupTheme.input-bg; border-width: 1px; border-color: MurupTheme.card-border;
+                        HorizontalLayout {
+                            padding-left: 10px; padding-right: 10px;
+                            Text {
+                                text: root.app-version; color: MurupTheme.text-primary;
+                                font-size: 10.5px; font-weight: 600; letter-spacing: 0.3px;
+                                horizontal-alignment: center; vertical-alignment: center;
+                            }
+                        }
                     }
                 }
             }
@@ -113,47 +86,7 @@ export component AboutTab inherits Rectangle {
 
                 Text { text: strings.made-with; color: MurupTheme.text-secondary; font-size: 12px; vertical-alignment: center; }
 
-                heart-btn := Rectangle {
-                    width: 16px; height: 20px;
-                    property <float> scale-boost: root.heart-pop > 0.0
-                        ? (root.heart-pop > 0.65 ? 1.0 - 0.25 * ((root.heart-pop - 0.65) / 0.35) : 1.0 + 0.38 * sin((root.heart-pop / 0.65) * 180deg))
-                        : (heart-ta.has-hover ? 1.25 : 1.0);
-
-                    // Floating 8-Heart Particle Pool (anchored at exact heart center)
-                    Rectangle {
-                        z: 90; width: 0px; height: 0px; x: parent.width / 2; y: parent.height / 2;
-
-                        MiniHeart { life: root.p0; dx: -26px; rise: 64px; tint: #ef4444; }
-                        MiniHeart { life: root.p1; dx: 24px;  rise: 70px; base-size: 11px; tint: #f43f5e; }
-                        MiniHeart { life: root.p2; dx: -10px; rise: 80px; base-size: 13px; tint: #ec4899; }
-                        MiniHeart { life: root.p3; dx: 34px;  rise: 60px; base-size: 10px; tint: #fb7185; }
-                        MiniHeart { life: root.p4; dx: -36px; rise: 58px; base-size: 10px; tint: #ff7a1a; }
-                        MiniHeart { life: root.p5; dx: 12px;  rise: 78px; tint: #a855f7; }
-                        MiniHeart { life: root.p6; dx: -18px; rise: 68px; base-size: 11px; tint: #e11d48; }
-                        MiniHeart { life: root.p7; dx: 28px;  rise: 62px; base-size: 13px; tint: #f43f5e; }
-                    }
-
-                    Path {
-                        width: 16px * parent.scale-boost;
-                        height: 16px * parent.scale-boost;
-                        x: (parent.width - self.width) / 2;
-                        y: (parent.height - self.height) / 2;
-                        viewbox-width: 24; viewbox-height: 24;
-                        fill: #ef4444;
-                        commands: "M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z";
-                    }
-                    heart-ta := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => {
-                            root.heart-pop = 1.0;
-                            if (root.next-slot == 0) { root.p0 = 1.0; root.p1 = 1.0; }
-                            if (root.next-slot == 1) { root.p2 = 1.0; root.p3 = 1.0; }
-                            if (root.next-slot == 2) { root.p4 = 1.0; root.p5 = 1.0; }
-                            if (root.next-slot == 3) { root.p6 = 1.0; root.p7 = 1.0; }
-                            root.next-slot = mod(root.next-slot + 1, 4);
-                        }
-                    }
-                }
+                HeartBurst {}
 
                 Text { text: strings.made-by; color: MurupTheme.text-secondary; font-size: 12px; vertical-alignment: center; }
 
@@ -173,11 +106,69 @@ export component AboutTab inherits Rectangle {
             }
         }
 
+        // Self-Updater Status Card
+        MurupCard {
+            height: 42px;
+            border-color: root.update-available ? MurupTheme.accent : MurupTheme.card-border;
+
+            HorizontalLayout {
+                padding-left: 12px; padding-right: 10px; spacing: 8px;
+
+                VerticalLayout {
+                    alignment: center;
+                    Path {
+                        width: 16px; height: 16px;
+                        viewbox-width: 24; viewbox-height: 24;
+                        stroke: root.update-available
+                            ? MurupTheme.accent
+                            : (root.update-status == 0 ? #22c55e : MurupTheme.text-muted);
+                        stroke-width: 2px;
+                        commands: root.update-available
+                            ? "M12 4v11M8 11l4 4 4-4M5 19h14"
+                            : (root.update-status == 0
+                                ? "M5 13l4 4L19 7"
+                                : (root.update-status == 1
+                                    ? "M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5"
+                                    : "M12 3L21 19H3Z M12 10v4 M12 16.5v0.5"));
+                    }
+                }
+
+                Text {
+                    horizontal-stretch: 1;
+                    text: root.update-status-text != ""
+                        ? root.update-status-text
+                        : ("Murup " + root.app-version + " • " + strings.update-latest);
+                    color: root.update-available ? MurupTheme.text-primary : MurupTheme.text-secondary;
+                    font-size: 11.5px; font-weight: root.update-available ? 600 : 500;
+                    vertical-alignment: center; overflow: elide;
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    MurupPillButton {
+                        width: 76px; height: 28px;
+                        opacity: (!root.update-available && root.update-status == 1) ? 0.55 : 1.0;
+                        label: root.update-available ? strings.btn-view-update : strings.btn-check-update;
+                        active: root.update-available;
+                        clicked => {
+                            if (root.update-available) {
+                                root.open-update-modal();
+                            } else if (root.update-status != 1) {
+                                root.check-updates();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Rectangle { height: 8px; }
+
         // Consolidated Community & Support Card
         MurupCard {
             VerticalLayout {
                 HorizontalLayout {
-                    height: 54px; padding-left: 12px; padding-right: 12px; spacing: 10px;
+                    height: 48px; padding-left: 12px; padding-right: 12px; spacing: 10px;
                     Text {
                         text: strings.support-dev; color: MurupTheme.text-primary;
                         font-size: 12px; font-weight: 600; vertical-alignment: center;
@@ -196,7 +187,7 @@ export component AboutTab inherits Rectangle {
                 MurupDivider {}
 
                 HorizontalLayout {
-                    height: 50px; padding-left: 12px; padding-right: 12px; spacing: 8px;
+                    height: 44px; padding-left: 12px; padding-right: 12px; spacing: 8px;
                     VerticalLayout { width: (parent.width - 32px) / 2; alignment: center; MurupPillButton { label: strings.btn-github; clicked => { root.open-link("github"); } } }
                     VerticalLayout { width: (parent.width - 32px) / 2; alignment: center; MurupPillButton { label: strings.btn-docs; clicked => { root.open-link("docs"); } } }
                 }
@@ -204,13 +195,13 @@ export component AboutTab inherits Rectangle {
                 MurupDivider {}
 
                 HorizontalLayout {
-                    height: 50px; padding-left: 12px; padding-right: 12px;
+                    height: 44px; padding-left: 12px; padding-right: 12px;
                     VerticalLayout { horizontal-stretch: 1; alignment: center; MurupPillButton { label: strings.btn-report; clicked => { root.open-link("report"); } } }
                 }
             }
         }
 
-        Rectangle { height: 10px; }
+        Rectangle { height: 8px; }
 
         // Runtime Telemetry Footnote
         HorizontalLayout {

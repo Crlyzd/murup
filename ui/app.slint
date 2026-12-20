@@ -2,6 +2,7 @@ import { MurupTheme, UiStrings, ClientRow } from "theme.slint";
 import { HotspotTab } from "hotspot_tab.slint";
 import { SetelanTab } from "setelan_tab.slint";
 import { AboutTab } from "about_tab.slint";
+import { UpdateModal } from "update_modal.slint";
 
 export { MurupTheme, UiStrings, ClientRow }
 
@@ -31,6 +32,18 @@ export component MainWindow inherits Window {
     in-out property <int> timeout-index: 1;
     in-out property <int> backdrop-index: 0;
     in-out property <int> language-index: 0;
+    in property <string> app-version: "v0.1.1 (x64)";
+    in property <int> update-status: 0;
+    in property <string> update-status-text: "";
+    in property <bool> update-available: false;
+    in-out property <bool> update-modal-open: false;
+    in property <string> update-latest-version: "";
+    in property <string> update-size-text: "";
+    in property <string> update-notes: "";
+    in property <bool> update-can-install: false;
+    in property <int> update-phase: 0;
+    in property <float> update-progress: 0.0;
+    in property <string> update-progress-text: "";
 
     callback begin-drag();
     callback minimize-window();
@@ -46,6 +59,11 @@ export component MainWindow inherits Window {
     callback select-theme(bool);
     callback select-language(int);
     callback open-link(string);
+    callback check-updates();
+    callback open-update-modal();
+    callback close-update-modal();
+    callback start-update();
+    callback cancel-update();
 
     Rectangle {
         border-radius: MurupTheme.native-rounded-corners ? 0px : 12px;
@@ -149,10 +167,23 @@ export component MainWindow inherits Window {
                         background: root.active-tab == idx
                             ? MurupTheme.accent : (tab-ta.has-hover ? MurupTheme.hover-bg : transparent);
                         animate background { duration: 120ms; }
-                        Text {
-                            text: tab-info; color: root.active-tab == idx ? #ffffff : MurupTheme.text-secondary;
-                            font-size: 12px; font-weight: root.active-tab == idx ? 700 : 500;
-                            horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+                        HorizontalLayout {
+                            alignment: center;
+                            spacing: 5px;
+                            padding-left: 6px;
+                            padding-right: 6px;
+                            Text {
+                                text: tab-info; color: root.active-tab == idx ? #ffffff : MurupTheme.text-secondary;
+                                font-size: 12px; font-weight: root.active-tab == idx ? 700 : 500;
+                                vertical-alignment: center; overflow: elide;
+                            }
+                            if idx == 2 && root.update-available : VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 6px; height: 6px; border-radius: 3px;
+                                    background: root.active-tab == 2 ? #ffffff : MurupTheme.accent;
+                                }
+                            }
                         }
                         tab-ta := TouchArea { mouse-cursor: pointer; clicked => { root.active-tab = idx; } }
                     }
@@ -186,8 +217,32 @@ export component MainWindow inherits Window {
 
             if root.active-tab == 2 : AboutTab {
                 vertical-stretch: 1; strings: root.strings; backdrop-index: root.backdrop-index;
+                app-version: root.app-version;
+                update-status: root.update-status;
+                update-status-text: root.update-status-text;
+                update-available: root.update-available;
                 open-link(k) => { root.open-link(k); }
+                check-updates => { root.check-updates(); }
+                open-update-modal => { root.open-update-modal(); }
             }
         }
+    }
+
+    if root.update-modal-open : UpdateModal {
+        z: 110;
+        width: 100%;
+        height: 100%;
+        strings: root.strings;
+        latest-version: root.update-latest-version;
+        size-text: root.update-size-text;
+        release-notes: root.update-notes;
+        can-install: root.update-can-install;
+        phase: root.update-phase;
+        progress: root.update-progress;
+        progress-text: root.update-progress-text;
+        close-modal => { root.close-update-modal(); }
+        start-update => { root.start-update(); }
+        cancel-update => { root.cancel-update(); }
+        open-release-url => { root.open-link("releases"); }
     }
 }

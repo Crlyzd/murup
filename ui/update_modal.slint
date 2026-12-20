@@ -1,0 +1,239 @@
+import { MurupTheme, MurupPillButton, MurupAccentBadge, UiStrings } from "theme.slint";
+
+export component UpdateModal inherits Rectangle {
+    in property <UiStrings> strings;
+    in property <string> latest-version: "";
+    in property <string> size-text: "";
+    in property <string> release-notes: "";
+    in property <bool> can-install: false;
+    in property <int> phase: 0;
+    in property <float> progress: 0.0;
+    in property <string> progress-text: "";
+
+    callback close-modal();
+    callback start-update();
+    callback cancel-update();
+    callback open-release-url();
+
+    border-radius: MurupTheme.native-rounded-corners ? 0px : 12px;
+    background: #00000075;
+
+    TouchArea {
+        clicked => {
+            if (root.phase == 0 || root.phase == 4) {
+                root.close-modal();
+            }
+        }
+    }
+
+    Rectangle {
+        width: 396px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: MurupTheme.dropdown-bg;
+        border-radius: 12px;
+        border-width: 1px;
+        border-color: MurupTheme.accent;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000088;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+
+            // Header
+            HorizontalLayout {
+                spacing: 8px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 3px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        Text {
+                            text: strings.update-modal-title;
+                            color: MurupTheme.text-primary;
+                            font-size: 14px; font-weight: 700; vertical-alignment: center;
+                        }
+                        if root.latest-version != "" : VerticalLayout {
+                            alignment: center;
+                            MurupAccentBadge {
+                                min-badge-width: 56px;
+                                label: root.latest-version;
+                            }
+                        }
+                    }
+                    Text {
+                        text: strings.update-ready-sub + (root.size-text != "" ? " • " + root.size-text : "");
+                        color: MurupTheme.text-secondary;
+                        font-size: 11px; overflow: elide;
+                    }
+                }
+
+                if root.phase == 0 || root.phase == 4 : Rectangle {
+                    width: 26px; height: 26px; border-radius: 7px;
+                    background: close-ta.has-hover ? MurupTheme.hover-bg : transparent;
+                    Path {
+                        x: 7px; y: 7px; width: 12px; height: 12px;
+                        viewbox-width: 24; viewbox-height: 24;
+                        stroke: close-ta.has-hover ? MurupTheme.text-primary : MurupTheme.text-secondary;
+                        stroke-width: 2px; commands: "M6 6l12 12M18 6L6 18";
+                    }
+                    close-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.close-modal(); }
+                    }
+                }
+            }
+
+            // Release Notes Container with Custom Pill Scrollbar
+            Rectangle {
+                height: 158px;
+                background: MurupTheme.input-bg;
+                border-radius: 8px;
+                border-width: 1px;
+                border-color: MurupTheme.card-border;
+
+                notes-flick := Flickable {
+                    x: 10px;
+                    y: 8px;
+                    width: parent.width - 22px;
+                    height: parent.height - 16px;
+                    content-width: notes-flick.width;
+                    content-height: notes-text.preferred-height;
+
+                    notes-text := Text {
+                        x: 0px;
+                        y: 0px;
+                        width: notes-flick.width;
+                        text: root.release-notes != "" ? root.release-notes : strings.update-no-notes;
+                        color: MurupTheme.text-secondary;
+                        font-size: 11.5px;
+                        wrap: word-wrap;
+                    }
+                }
+
+                sb-track := Rectangle {
+                    visible: notes-flick.content-height > notes-flick.height;
+                    x: parent.width - 9px;
+                    y: 6px;
+                    width: 8px;
+                    height: parent.height - 12px;
+
+                    property <length> scrollable: max(1px, notes-flick.content-height - notes-flick.height);
+                    property <length> thumb-h: max(22px, sb-track.height * (notes-flick.height / max(1px, notes-flick.content-height)));
+                    property <float> scroll-ratio: clamp(-notes-flick.content-y / scrollable, 0.0, 1.0);
+
+                    thumb := Rectangle {
+                        x: 2px;
+                        width: 4px;
+                        height: sb-track.thumb-h;
+                        y: (parent.height - self.height) * sb-track.scroll-ratio;
+                        border-radius: 2px;
+                        background: (sb-ta.pressed || sb-ta.has-hover) ? MurupTheme.accent : MurupTheme.switch-off;
+                    }
+
+                    sb-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        function jump-to-pointer() {
+                            notes-flick.content-y = -clamp(
+                                (self.mouse-y - thumb.height / 2) / max(1px, sb-track.height - thumb.height),
+                                0.0,
+                                1.0
+                            ) * sb-track.scrollable;
+                        }
+                        pointer-event(ev) => {
+                            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                                self.jump-to-pointer();
+                            }
+                        }
+                        moved => {
+                            if (self.pressed) {
+                                self.jump-to-pointer();
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Progress Section
+            if root.phase >= 1 : VerticalLayout {
+                spacing: 6px;
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        horizontal-stretch: 1;
+                        text: root.phase == 1 ? strings.update-downloading
+                            : (root.phase == 2 ? strings.update-verifying
+                            : (root.phase == 3 ? strings.update-applying : strings.update-failed-title));
+                        color: root.phase == 4 ? MurupTheme.danger : MurupTheme.text-primary;
+                        font-size: 11.5px; font-weight: 600; overflow: elide;
+                    }
+                    Text {
+                        text: Math.round(clamp(root.progress, 0.0, 1.0) * 100) + "%";
+                        color: root.phase == 4 ? MurupTheme.danger : MurupTheme.accent-text;
+                        font-size: 11.5px; font-weight: 700;
+                    }
+                }
+
+                Rectangle {
+                    height: 8px;
+                    border-radius: 4px;
+                    background: MurupTheme.switch-off;
+                    clip: true;
+
+                    Rectangle {
+                        x: 0px; y: 0px;
+                        height: parent.height;
+                        width: parent.width * clamp(root.progress, 0.0, 1.0);
+                        border-radius: 4px;
+                        background: root.phase == 4 ? MurupTheme.danger : MurupTheme.accent;
+                        animate width { duration: 120ms; easing: ease-out; }
+                    }
+                }
+
+                if root.progress-text != "" : Text {
+                    text: root.progress-text;
+                    color: root.phase == 4 ? MurupTheme.danger : MurupTheme.text-muted;
+                    font-size: 10.5px; wrap: word-wrap;
+                }
+            }
+
+            // Footer Actions
+            if root.phase == 0 || root.phase == 1 || root.phase == 4 : HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+
+                MurupPillButton {
+                    width: 96px;
+                    height: 30px;
+                    label: root.phase == 1 ? strings.cancel-label : strings.btn-later;
+                    clicked => {
+                        if (root.phase == 1) {
+                            root.cancel-update();
+                        } else {
+                            root.close-modal();
+                        }
+                    }
+                }
+
+                if root.phase == 0 || root.phase == 4 : MurupPillButton {
+                    width: 168px;
+                    height: 30px;
+                    active: true;
+                    label: root.can-install ? strings.btn-update-restart : strings.btn-view-github;
+                    clicked => {
+                        if (root.can-install) {
+                            root.start-update();
+                        } else {
+                            root.open-release-url();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
