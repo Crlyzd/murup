@@ -8,7 +8,7 @@
   </p>
 
   <p>
-    <a href="https://github.com/Crlyzd/murup/releases"><img src="https://img.shields.io/badge/Version-v0.1.0-ff7a1a?style=flat-square" alt="Version v0.1.0" /></a>
+    <a href="https://github.com/Crlyzd/murup/releases"><img src="https://img.shields.io/badge/Version-v0.1.1-ff7a1a?style=flat-square" alt="Version v0.1.1" /></a>
     <a href="https://github.com/Crlyzd/murup/releases"><img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-0078d4?style=flat-square&logo=windows&logoColor=white" alt="Platform Windows 10 / 11" /></a>
     <a href="https://github.com/Crlyzd/murup/releases"><img src="https://img.shields.io/badge/Architecture-x64%20%7C%20ARM64-6c5ce7?style=flat-square" alt="Architecture x64 and ARM64" /></a>
     <a href="https://slint.dev"><img src="https://img.shields.io/badge/UI-Slint%201.9%20%2B%20DWM-1f2937?style=flat-square" alt="Slint 1.9 and Win32 DWM" /></a>
