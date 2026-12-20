@@ -44,6 +44,9 @@ function Stop-ActiveProcesses {
             [void]$p.WaitForExit(3000)
         } catch {} finally { $p.Dispose() }
     }
+    if (@(Get-Process -Name "murup" -ErrorAction SilentlyContinue).Count -gt 0) {
+        throw "Cannot stop running murup.exe (may be elevated as Administrator); close it from the tray first."
+    }
 }
 
 function Start-MurupDebug([string]$exe) {
@@ -63,7 +66,24 @@ function Invoke-Cargo([string[]]$CargoArgs) {
 }
 
 function Show-HelpGuide {
-    Write-Host "Murup Unified Build Script`nUsage:`n  .\build.ps1 -> Interactive Menu | -Dev -> Run debug UI | -Live -> Auto-rebuild watcher`n  -Check -> Tests, clippy & 250-line/unwrap audit | -Build [-Run] -> Fast native build`n  -BuildX64 / -BuildArm64 -> Smallest release EXE | -BuildAll / -All -> Both x64 + ARM64 + SHA256SUMS`n  -Patch | -Minor | -Major | -TargetVersion X.Y.Z -> Bump version | -Clean -> Purge caches`n  -NoSccache -> Disable sccache (--config build.rustc-wrapper=`"`") | -NoPause -> Skip exit prompt" -ForegroundColor Cyan
+    Write-Host @"
+Murup Unified Build Script
+Usage:
+  .\build.ps1                            Interactive menu
+  -Dev                                   Run debug UI ([R] rebuild / [Q] exit)
+  -Live                                  Auto-rebuild watcher on src/ & ui/
+  -Check                                 Tests, clippy & 250-line/unwrap audit
+  -Build [-Run]                          Fast native build (outputs *-fast.exe)
+  -BuildX64 / -BuildArm64 [-Run]         Smallest release EXE + SHA256SUMS.txt
+  -BuildAll / -All [-Run]                Both x64 + ARM64 releases + SHA256SUMS.txt
+  -Patch | -Minor | -Major               Bump version (chainable with check/build)
+  -TargetVersion X.Y.Z                   Set exact SemVer (chainable with check/build)
+  -OutputDir <dir>                       Output directory (default: release)
+  -Clean                                 Purge target/ and output directory
+  -NoSccache                             Disable sccache rustc-wrapper
+  -NoPause                               Skip exit prompt
+  -Help                                  Show this help message
+"@ -ForegroundColor Cyan
 }
 
 function Invoke-CheckMode {
@@ -229,7 +249,8 @@ function Invoke-CompileTarget([string]$triple, [string]$label, [string]$outFile,
 }
 
 function Write-Checksums([string]$ver) {
-    $files = @(Get-ChildItem -Path $ReleaseDir -Filter "murup-v$ver-*.exe" -ErrorAction SilentlyContinue)
+    $pattern = "^murup-v$([regex]::Escape($ver))-(x64|arm64)\.exe$"
+    $files = @(Get-ChildItem -Path $ReleaseDir -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match $pattern } | Sort-Object Name)
     if ($files.Count -eq 0) { return }
     $lines = foreach ($f in $files) { "$((Get-FileHash -Path $f.FullName -Algorithm SHA256).Hash.ToLower())  $($f.Name)" }
     $out = Join-Path $ReleaseDir "SHA256SUMS.txt"
@@ -246,10 +267,18 @@ function Invoke-VersionBump([string]$targetVer, [bool]$isPatch, [bool]$isMinor, 
     }
     if ($newVer -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid SemVer: '$newVer'. Expected X.Y.Z" }
     $utf8 = [System.Text.UTF8Encoding]::new($false)
-    $cargoPath = Join-Path $ProjectRoot "Cargo.toml"; $aboutPath = Join-Path $ProjectRoot "ui\about_tab.slint"
-    [System.IO.File]::WriteAllText($cargoPath, ([System.IO.File]::ReadAllText($cargoPath) -replace '(?m)^version\s*=\s*"[^"]+"', "version = ""$newVer"""), $utf8)
-    [System.IO.File]::WriteAllText($aboutPath, ([System.IO.File]::ReadAllText($aboutPath) -replace 'Murup v\d+\.\d+\.\d+', "Murup v$newVer"), $utf8)
-    Invoke-Cargo @("check", "--quiet"); if ($LASTEXITCODE -ne 0) { throw "Cargo.lock sync failed." }
+    $cargoPath = Join-Path $ProjectRoot "Cargo.toml"
+    $cargoText = [System.IO.File]::ReadAllText($cargoPath)
+    $cargoRegex = [regex]'(?m)^version\s*=\s*"[^"]+"'
+    if (-not $cargoRegex.IsMatch($cargoText)) { throw "Could not find package version in Cargo.toml." }
+    [System.IO.File]::WriteAllText($cargoPath, $cargoRegex.Replace($cargoText, "version = ""$newVer""", 1), $utf8)
+    $readmePath = Join-Path $ProjectRoot "README.md"
+    if (Test-Path $readmePath) {
+        $readmeText = [System.IO.File]::ReadAllText($readmePath)
+        $readmeUpdated = $readmeText -replace 'Version-v\d+\.\d+\.\d+', "Version-v$newVer" -replace 'alt="Version v\d+\.\d+\.\d+"', "alt=""Version v$newVer"""
+        [System.IO.File]::WriteAllText($readmePath, $readmeUpdated, $utf8)
+    }
+    Invoke-Cargo @("update", "-p", "murup", "--offline"); if ($LASTEXITCODE -ne 0) { throw "Cargo.lock sync failed." }
     Write-Host "Version bumped: $cur -> $newVer" -ForegroundColor Green
 }
 
@@ -284,16 +313,25 @@ function Show-InteractiveMenu {
 }
 
 function Invoke-Pipeline([hashtable]$o) {
+    $hasBuildTarget = [bool]($o.Build -or $o.BuildX64 -or $o.BuildArm64 -or $o.BuildAll -or $o.All)
+    if ($o.Run -and -not $hasBuildTarget) {
+        throw "-Run requires a build switch (-Build, -BuildX64, -BuildArm64, or -BuildAll)."
+    }
     if ($o.Clean) { Invoke-Clean; return }
+    $hasAction = [bool]($o.Check -or $o.Dev -or $o.Live -or $hasBuildTarget)
+    if ($o.TargetVersion -or $o.Patch -or $o.Minor -or $o.Major) {
+        Invoke-VersionBump $o.TargetVersion ([bool]$o.Patch) ([bool]$o.Minor) ([bool]$o.Major)
+        if (-not $hasAction) { return }
+    }
     if ($o.Check) { Invoke-CheckMode; return }
-    if ($o.TargetVersion -or $o.Patch -or $o.Minor -or $o.Major) { Invoke-VersionBump $o.TargetVersion ([bool]$o.Patch) ([bool]$o.Minor) ([bool]$o.Major); return }
     if ($o.Dev) { Invoke-DevMode; return }
     if ($o.Live) { Invoke-LiveWatch; return }
     $ver = Get-AppVersion; $arch = Get-NativeArch; $bin = $null
     if ($o.BuildAll -or $o.All) {
-        [void](Invoke-CompileTarget "x86_64-pc-windows-msvc" "Windows x64" "murup-v$ver-x64.exe" "release")
-        [void](Invoke-CompileTarget "aarch64-pc-windows-msvc" "Windows ARM64" "murup-v$ver-arm64.exe" "release")
-        Write-Checksums $ver; return
+        $x64Bin = Invoke-CompileTarget "x86_64-pc-windows-msvc" "Windows x64" "murup-v$ver-x64.exe" "release"
+        $arm64Bin = Invoke-CompileTarget "aarch64-pc-windows-msvc" "Windows ARM64" "murup-v$ver-arm64.exe" "release"
+        Write-Checksums $ver
+        $bin = if ($arch -eq "arm64") { $arm64Bin } else { $x64Bin }
     }
     elseif ($o.BuildArm64) { $bin = Invoke-CompileTarget "aarch64-pc-windows-msvc" "Windows ARM64" "murup-v$ver-arm64.exe" "release"; Write-Checksums $ver }
     elseif ($o.BuildX64)   { $bin = Invoke-CompileTarget "x86_64-pc-windows-msvc" "Windows x64" "murup-v$ver-x64.exe" "release"; Write-Checksums $ver }
@@ -305,14 +343,14 @@ function Invoke-Pipeline([hashtable]$o) {
 }
 
 try {
-    if ($Help) { Show-HelpGuide; Invoke-Exit 0 }
+    if ($Help) { Show-HelpGuide; exit 0 }
     foreach ($cmd in "cargo", "rustup") { if (-not (Get-Command $cmd -ErrorAction SilentlyContinue)) { throw "$cmd is not installed or not in PATH." } }
     Write-Host "=== Murup - Unified Build Pipeline ===" -ForegroundColor Cyan
     if ($NoSccache) {
         $env:RUSTC_WRAPPER = ""
         Write-Host "[Build] sccache disabled (-NoSccache); using --config build.rustc-wrapper=`"`"." -ForegroundColor DarkYellow
     }
-    $actionKeys = @($PSBoundParameters.Keys | Where-Object { $_ -notin @("NoPause", "NoSccache") })
+    $actionKeys = @($PSBoundParameters.Keys | Where-Object { $_ -notin @("NoPause", "NoSccache", "OutputDir") })
     $isInteractive = ($actionKeys.Count -eq 0)
     if ($isInteractive) {
         while ($true) {
