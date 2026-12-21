@@ -335,3 +335,13 @@
   - **`.\build.ps1 -Check -NoPause`**: Exited `0` (**26 passed, 0 failed**, `0` ignored in `cargo test`; `cargo clippy --all-targets -- -D warnings` clean with `0` warnings/errors; `[Check 3/3]` line-ceiling & zero-`unwrap`/`expect` audit passed).
   - **`.\build.ps1 -Help -NoPause`**: Exited `0`.
   - **`.\build.ps1 -Run -NoPause`**: Exited `1` with `[BUILD ERROR] -Run requires a build switch (-Build, -BuildX64, -BuildArm64, or -BuildAll).`.
+
+## Session 27 — 2026-12-21: Updater Pill Button Label Shortening, Pill Width Adjustment & QA Audit
+- **Changes Audited ([src/i18n/locales.rs](src/i18n/locales.rs), [src/i18n/locales_jv.rs](src/i18n/locales_jv.rs), [ui/about_tab.slint](ui/about_tab.slint))**:
+  - **[src/i18n/locales.rs](src/i18n/locales.rs)** (`141` lines): Shortened `btn_check_update` and `btn_view_update` pill labels for `EN` (`"Check"` / `"View"`) and `ID` (`"Periksa"` / `"Lihat"`).
+  - **[src/i18n/locales_jv.rs](src/i18n/locales_jv.rs)** (`193` lines): Shortened `btn_check_update` and `btn_view_update` pill labels across `JV_NGOKO` (`"Priksa"` / `"Delok"`), `JV_KRAMA` (`"Priksa"` / `"Tingali"`), and `JV_MALANGAN` (`"Cek"` / `"Delok"`).
+  - **[ui/about_tab.slint](ui/about_tab.slint)** (`237` lines): Widened the updater action `MurupPillButton` from `76px` to `80px` (`height: 28px`) to cleanly accommodate the compact localized labels without clipping.
+- **QA & Governance Audit Results**:
+  - **Line-ceiling audit**: All **43** `.rs` and `.slint` files (`34` `.rs` across `build.rs` and `src/`, `9` `.slint` across `ui/`) satisfy `<= 250` lines (`0` violations; max `ui/app.slint` `248`, `src/tethering/worker.rs` `247`, `src/updater/mod.rs` `246`, `ui/hotspot_tab.slint` `246`, `src/dwm/blur.rs` `245`, `ui/update_modal.slint` `239`, `ui/about_tab.slint` `237`, `src/i18n/locales_jv.rs` `193`, `src/i18n/locales.rs` `141`).
+  - **Code safety & `git status` audit**: **0** `.unwrap()` / `.expect()` calls across all `34` `.rs` files (`build.rs` + `src/`); **53** `unsafe` occurrences across `src/` (`0` in `build.rs`), all retaining explicit `// SAFETY:` comments. `git status --short` shows only `M src/i18n/locales.rs`, `M src/i18n/locales_jv.rs`, `M ui/about_tab.slint` (plus `history.md` once updated), with zero temporary planning files.
+  - **`.\build.ps1 -Check -NoPause`**: Exited `0` (**26 passed, 0 failed**, `0` ignored in `cargo test`; `cargo clippy` clean; `[Check 3/3]` `<= 250`-line ceiling and zero-`unwrap`/`expect` audit passed).
