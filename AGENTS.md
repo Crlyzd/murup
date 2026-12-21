@@ -29,11 +29,15 @@ This file defines mandatory rules for all AI agents working in the **Murup** rep
      ```
   5. Execute `git commit` directly via tool call for each group so the user does not have to run commits manually (do not `git push` unless asked).
 - **Compilation Invariant**: Never run `cargo build --release` autonomously after routine edits unless explicitly requested or invoked via `build.ps1`.
-- **Standardized Release Notes**: When authoring release notes, use the fixed schema:
-  1. `Summary`
-  2. `Key Features Added`
-  3. `Bug Fixes & Stability`
-  4. `Technical Assets/Checksums`
+- **Strict Release Notes Protocol**: Whenever the user asks to generate or draft release notes:
+  1. **Strict Artifact Placement**: Write exclusively inside `<appDataDir>/brain/<conversation-id>/release_notes_v<version>.md` (never inside the repository working tree).
+  2. **Zero Blockquotes & Zero Download Links**: Never use `>` markdown quote blocks and never include download links or asset/checksum tables.
+  3. **Zero Repetition**: Document only novel changes since the previous release tag (`git log <prev_tag>..HEAD --oneline`).
+  4. **Mandatory 4-Part Structure & Dual-Audience Tone**:
+     - **Title**: `# Murup vX.Y.Z Release Notes`
+     - **Target**: Project, baseline commit/tag range, platform, scope (strictly factual, zero emojis).
+     - **Summary**: Casual, non-pro README-style bullet points with feature icons (`🔄`, `🔔`, `🛡️`, etc.) highlighting everyday user benefits without internal file paths or code jargon.
+     - **Detailed Changes**: Strictly professional, factual, objective technical breakdown (APIs, Win32/WinRT mechanics, UI layout/state, build pipeline) with zero emojis, followed by `### Covered Commits (<prev_tag>..HEAD)`.
 
 ## 3. Recommended Subagent Roles (`define_subagent` / `invoke_subagent`)
 

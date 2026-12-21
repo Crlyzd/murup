@@ -31,9 +31,13 @@ When the user asks for commit messages or to commit changes (`"wrote commit msg"
    ```
 5. Execute `git commit` directly via tool call for each group so the user does not have to run commits manually.
 
-## 4. Standardized Release Notes Schema
-When asked to generate release notes, output exactly these four sections:
-1. **Summary**
-2. **Key Features Added**
-3. **Bug Fixes & Stability**
-4. **Technical Assets/Checksums**
+## 4. Strict Release Notes Protocol
+When asked to generate or draft release notes:
+1. **Strict Artifact Placement**: Write exclusively inside `<appDataDir>\brain\<conversation-id>\release_notes_v<version>.md` (never inside the repository directory).
+2. **Zero Blockquotes & Zero Download Links**: Never use `>` markdown quote blocks and never include download links or asset/checksum tables.
+3. **Zero Repetition**: Strictly cover novel changes since the previous release tag (`git log <prev_tag>..HEAD --oneline`).
+4. **Mandatory 4-Part Structure & Dual-Audience Tone**:
+   - **Title**: `# Murup vX.Y.Z Release Notes`
+   - **Target**: Project, baseline range, platform, and scope (factual, zero emojis).
+   - **Summary**: Casual, plain-language README-style bullets with feature icons (`🔄`, `🔔`, `🛡️`, etc.), free of internal file paths or engineering jargon.
+   - **Detailed Changes**: Strictly objective, emoji-free technical breakdown (APIs, Win32/WinRT mechanics, UI behavior, build pipeline) plus `### Covered Commits (<prev_tag>..HEAD)`.
